@@ -5,10 +5,11 @@ param location string = 'eastus'
 
 @description('The environment designator for the deployment. Replaces {env} in namingConvention.')
 // @allowed([
-//   'test'
-//   'demo'
-//   'prod'
+// 'test'
+// 'demo'
+// 'prod'
 // ])
+
 param environment string = 'demo'
 @description('The workload name. Replaces {workloadName} in namingConvention.')
 param workloadName string = 'redcap'
@@ -33,11 +34,12 @@ param redcapCommunityUsername string
 
 @description('PHP runtime version used by the REDCap App Service.')
 @allowed([
-  '8.2'
-  '8.3'
-  '8.4'
-  '8.5'
+ '8.2'
+ '8.3'
+ '8.4'
+ '8.5'
 ])
+
 param phpVersion string = '8.5'
 
 @description('REDCap Community site password for downloading the REDCap zip file.')
@@ -56,32 +58,42 @@ param deploymentTime string = utcNow()
 
 param enableAppServicePrivateEndpoint bool = true
 
+@description('Deploy Azure Bastion when this template creates the virtual network.')
+param enableBastion bool = false
+
 @description('Whether the App Service public endpoint is enabled.')
 param appServicePublicNetworkAccessEnabled bool = false
 
 @description('Public IPv4 CIDRs permitted to access REDCap and SCM/Kudu.')
 param appServiceAllowedPublicIpCidrs array = []
 
+@description('Allowed public IP CIDRs for App Service SCM/Kudu access')
+param appServiceAllowedScmIpCidrs array = []
+
 @description('The password to use for the MySQL Flexible Server admin account \'sqladmin\'.')
 @secure()
 param sqlPassword string
 
+
 @description('Whether High Availability is enabled for the MySQL Flexible Server. Zone redundant or same zone HA is determined by the value of availabilityZonesEnabled.')
 @allowed([
-  'Enabled'
-  'Disabled'
+ 'Enabled'
+ 'Disabled'
 ])
-param mySqlHighAvailability string = 'Disabled'
 
+param mySqlHighAvailability string = 'Disabled'
 param mySqlSkuName string = 'Standard_B1ms'
 
 @allowed([
-  'GeneralPurpose'
-  'MemoryOptimized'
-  'Burstable'
+ 'GeneralPurpose'
+ 'MemoryOptimized'
+ 'Burstable'
 ])
+
 param mySqlSkuTier string = 'Burstable'
+
 @description('The size of the MySQL Flexible Server storage in GB. This cannot be scaled down after server creation.')
+
 param mySqlStorageSizeGB int = 20
 param mySqlStorageIops int = 396
 
@@ -90,8 +102,10 @@ param sqlAdmin string = 'sqladmin'
 
 @description('The outgoing SMTP server FQDN or IP address.')
 param smtpFQDN string = ''
+
 @description('The outgoing SMTP server port.')
 param smtpPort string = ''
+
 @description('The email address to use as the sender for outgoing emails.')
 param smtpFromEmailAddress string = ''
 
@@ -106,411 +120,833 @@ param appServiceTimeZone string = 'UTC'
 
 var sequenceFormatted = format('{0:00}', sequence)
 var rgNamingStructure = replace(
-  replace(
-    replace(
-      replace(replace(namingConvention, '{rtype}', 'rg'), '{workloadName}', '${workloadName}-{rgName}'),
-      '{loc}',
-      location
-    ),
-    '{seq}',
-    sequenceFormatted
-  ),
-  '{env}',
-  environment
+
+ replace(
+ replace(
+ replace(replace(namingConvention, '{rtype}', 'rg'), '{workloadName}', '${workloadName}-{rgName}'),
+ '{loc}',
+ location
+ ),
+
+ '{seq}',
+
+ sequenceFormatted
+
+ ),
+
+ '{env}',
+
+ environment
+
 )
+
 // The name of the VNet is either a new name or the name of the existing VNet parsed from the resource ID
+
 var vnetName = empty(existingVirtualNetworkId)
-  ? nameModule[0].outputs.shortName
-  : split(existingVirtualNetworkId, '/')[8]
+
+ ? nameModule[0].outputs.shortName
+
+ : split(existingVirtualNetworkId, '/')[8]
+
+
+
 
 var strgName = nameModule[1].outputs.shortName
+
 var webAppName = nameModule[2].outputs.shortName
+
 var kvName = nameModule[3].outputs.shortName
+
 var sqlName = nameModule[4].outputs.shortName
+
 var planName = nameModule[5].outputs.shortName
+
 var uamiName = nameModule[6].outputs.shortName
+
 var dplscrName = nameModule[7].outputs.shortName
+
 var lawName = nameModule[8].outputs.shortName
+
+
+
 
 var deploymentNameStructure = '${workloadName}-${environment}-${sequenceFormatted}-{rtype}-${deploymentTime}'
 
+
+
+
 // TODO: Define type
+
 param subnets object = {
-  // TODO: Define securityRules
-  // TODO: Add existingSubnetName property for existing subnet
-  PrivateLinkSubnet: {
-    addressPrefix: cidrSubnet(vnetAddressSpace, 27, 0)
-    serviceEndpoints: [
-      {
-        service: 'Microsoft.KeyVault'
-        locations: [
-          location
-        ]
-      }
-      {
-        service: 'Microsoft.Storage'
-        locations: [
-          location
-        ]
-      }
-    ]
-  }
-  ComputeSubnet: {
-    addressPrefix: cidrSubnet(vnetAddressSpace, 27, 1)
-    serviceEndpoints: [
-      {
-        service: 'Microsoft.KeyVault'
-        locations: [
-          location
-        ]
-      }
-      {
-        service: 'Microsoft.Storage'
-        locations: [
-          location
-        ]
-      }
-      {
-        service: 'Microsoft.Web'
-        locations: [
-          location
-        ]
-      }
-    ]
-  }
-  IntegrationSubnet: {
-    // Two /27 have already been created, which add up to a /26. This the second /26 (index = 1).
-    addressPrefix: cidrSubnet(vnetAddressSpace, 26, 1)
-    serviceEndpoints: [
-      {
-        service: 'Microsoft.KeyVault'
-        locations: [
-          location
-        ]
-      }
-      {
-        service: 'Microsoft.Storage'
-        locations: [
-          location
-        ]
-      }
-      {
-        service: 'Microsoft.Web'
-        locations: [
-          location
-        ]
-      }
-    ]
-    delegation: 'Microsoft.Web/serverFarms'
-  }
-  MySQLFlexSubnet: {
-  // Allocate a /27 for MySQL Flexible Server to allow future growth and HA.
-  addressPrefix: cidrSubnet(vnetAddressSpace, 27, 4)
-    serviceEndpoints: [
-      {
-        service: 'Microsoft.KeyVault'
-        locations: [
-          location
-        ]
-      }
-      {
-        service: 'Microsoft.Storage'
-        locations: [
-          location
-        ]
-      }
-    ]
-    delegation: 'Microsoft.DBforMySQL/flexibleServers'
-  }
+
+ // TODO: Define securityRules
+
+ // TODO: Add existingSubnetName property for existing subnet
+
+ PrivateLinkSubnet: {
+
+ addressPrefix: cidrSubnet(vnetAddressSpace, 27, 0)
+
+ serviceEndpoints: [
+
+ {
+
+ service: 'Microsoft.KeyVault'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ {
+
+ service: 'Microsoft.Storage'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ ]
+
+ }
+
+ ComputeSubnet: {
+
+ addressPrefix: cidrSubnet(vnetAddressSpace, 27, 1)
+
+ serviceEndpoints: [
+
+ {
+
+ service: 'Microsoft.KeyVault'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ {
+
+ service: 'Microsoft.Storage'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ {
+
+ service: 'Microsoft.Web'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ ]
+
+ }
+
+ IntegrationSubnet: {
+
+ // Two /27 have already been created, which add up to a /26. This the second /26 (index = 1).
+
+ addressPrefix: cidrSubnet(vnetAddressSpace, 26, 1)
+
+ serviceEndpoints: [
+
+ {
+
+ service: 'Microsoft.KeyVault'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ {
+
+ service: 'Microsoft.Storage'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ {
+
+ service: 'Microsoft.Web'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ ]
+
+ delegation: 'Microsoft.Web/serverFarms'
+
+ }
+
+ MySQLFlexSubnet: {
+
+ // Allocate a /27 for MySQL Flexible Server to allow future growth and HA.
+
+ addressPrefix: cidrSubnet(vnetAddressSpace, 27, 4)
+
+ serviceEndpoints: [
+
+ {
+
+ service: 'Microsoft.KeyVault'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ {
+
+ service: 'Microsoft.Storage'
+
+ locations: [
+
+ location
+
+ ]
+
+ }
+
+ ]
+
+ delegation: 'Microsoft.DBforMySQL/flexibleServers'
+
+ }
+
+
+
+
+ AzureBastionSubnet: {
+
+ // Dedicated /26 subnet required for Azure Bastion.
+
+ // Index 3 resolves to 10.240.10.192/26 for DEV.
+
+ addressPrefix: cidrSubnet(vnetAddressSpace, 26, 3)
+
+ serviceEndpoints: []
+
 }
+
+}
+
+
+
+
+var bastionName = '${workloadName}-${environment}-bastion-${location}-${sequenceFormatted}'
+
+var bastionPublicIpName = '${workloadName}-${environment}-bastion-pip-${location}-${sequenceFormatted}'
+
+
+
+
+// Do not automatically add Bastion to an externally supplied virtual network.
+
+var deployBastion = enableBastion && empty(existingVirtualNetworkId)
+
+
+
 
 var tags = {
-  workload: workloadName
-  environment: environment
+
+ workload: workloadName
+
+ environment: environment
+
 }
+
+
+
 
 var secrets = {
-  sqlAdminName: mySqlModule.outputs.sqlAdmin
-  sqlPassword: sqlPassword
-  redcapCommunityUsername: redcapCommunityUsername
-  redcapCommunityPassword: redcapCommunityPassword
+
+ sqlAdminName: mySqlModule.outputs.sqlAdmin
+
+ sqlPassword: sqlPassword
+
+ redcapCommunityUsername: redcapCommunityUsername
+
+ redcapCommunityPassword: redcapCommunityPassword
+
 }
+
+
+
 
 var resourceTypes = [
-  'vnet'
-  'st'
-  'app'
-  'kv'
-  'mysql'
-  'plan'
-  'uami'
-  'dplscr'
-  'law'
+
+ 'vnet'
+
+ 'st'
+
+ 'app'
+
+ 'kv'
+
+ 'mysql'
+
+ 'plan'
+
+ 'uami'
+
+ 'dplscr'
+
+ 'law'
+
 ]
+
+
+
 
 @batchSize(1)
+
 module nameModule 'modules/common/createValidAzResourceName.bicep' = [
-  for workload in resourceTypes: {
-    name: take(replace(deploymentNameStructure, '{rtype}', 'nameGen-${workload}'), 64)
-    params: {
-      location: location
-      environment: environment
-      namingConvention: namingConvention
-      resourceType: workload
-      sequence: sequence
-      workloadName: workloadName
-      addRandomChars: 4
-    }
-  }
+
+ for workload in resourceTypes: {
+
+ name: take(replace(deploymentNameStructure, '{rtype}', 'nameGen-${workload}'), 64)
+
+ params: {
+
+ location: location
+
+ environment: environment
+
+ namingConvention: namingConvention
+
+ resourceType: workload
+
+ sequence: sequence
+
+ workloadName: workloadName
+
+ addRandomChars: 4
+
+ }
+
+ }
+
 ]
 
+
+
+
 module rolesModule './modules/common/roles.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'roles'), 64)
+
+ name: take(replace(deploymentNameStructure, '{rtype}', 'roles'), 64)
+
 }
+
+
+
 
 var storageAccountKeySecretName = 'storageKey'
+
 // The secrets object is converted to an array using the items() function, which alphabetically sorts it
+
 var defaultSecretNames = map(items(secrets), s => s.key)
+
 var additionalSecretNames = [storageAccountKeySecretName]
+
 var secretNames = concat(defaultSecretNames, additionalSecretNames)
 
+
+
+
 // The output will be in alphabetical order
+
 // LATER: Output an object instead
+
 module kvSecretReferencesModule './modules/common/appSvcKeyVaultRefs.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'kv-secrets'), 64)
-  params: {
-    keyVaultName: kvName
-    secretNames: secretNames
-  }
+
+ name: take(replace(deploymentNameStructure, '{rtype}', 'kv-secrets'), 64)
+
+ params: {
+
+ keyVaultName: kvName
+
+ secretNames: secretNames
+
+ }
+
 }
+
+
+
 
 module virtualNetworkModule './modules/networking/main.bicep' = if (empty(existingVirtualNetworkId)) {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'network'), 64)
-  params: {
-    resourceGroupName: replace(rgNamingStructure, '{rgName}', 'network')
-    virtualNetworkName: vnetName
-    vnetAddressPrefix: vnetAddressSpace
-    location: location
-    subnets: subnets
-    customDnsIPs: []
-    tags: tags
-    customTags: {
-      workloadType: 'networking'
-    }
 
-    deploymentNameStructure: deploymentNameStructure
-  }
+ name: take(replace(deploymentNameStructure, '{rtype}', 'network'), 64)
+
+ params: {
+
+ resourceGroupName: replace(rgNamingStructure, '{rgName}', 'network')
+
+ virtualNetworkName: vnetName
+
+ vnetAddressPrefix: vnetAddressSpace
+
+ location: location
+
+ subnets: subnets
+
+ customDnsIPs: []
+
+ tags: tags
+
+ customTags: {
+
+ workloadType: 'networking'
+
+ }
+
+
+
+
+ deploymentNameStructure: deploymentNameStructure
+
+ }
+
 }
+
+
+
+
+module bastionModule './modules/bastion/main.bicep' = if (deployBastion) {
+
+ name: take(replace(deploymentNameStructure, '{rtype}', 'bastion'), 64)
+
+ scope: resourceGroup(replace(rgNamingStructure, '{rgName}', 'network'))
+
+ params: {
+
+ bastionName: bastionName
+
+ publicIpName: bastionPublicIpName
+
+ location: location
+
+ azureBastionSubnetId: virtualNetworkModule.outputs.subnets.AzureBastionSubnet.id
+
+ tags: union(tags, {
+
+ workloadType: 'bastion'
+
+ })
+
+ }
+
+}
+
+
+
 
 module monitoring './modules/monitoring/main.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'monitoring'), 64)
-  params: {
-    resourceGroupName: replace(rgNamingStructure, '{rgName}', 'monitoring')
-    appInsightsName: 'appInsights-${webAppName}'
-    logAnalyticsWorkspaceName: lawName
-    logAnalyticsWorkspaceSku: 'PerGB2018'
-    retentionInDays: 30
-    location: location
-    tags: tags
-    customTags: {
-      workloadType: 'monitoring'
-    }
 
-    deploymentNameStructure: deploymentNameStructure
-  }
+ name: take(replace(deploymentNameStructure, '{rtype}', 'monitoring'), 64)
+
+ params: {
+
+ resourceGroupName: replace(rgNamingStructure, '{rgName}', 'monitoring')
+
+ appInsightsName: 'appInsights-${webAppName}'
+
+ logAnalyticsWorkspaceName: lawName
+
+ logAnalyticsWorkspaceSku: 'PerGB2018'
+
+ retentionInDays: 30
+
+ location: location
+
+ tags: tags
+
+ customTags: {
+
+ workloadType: 'monitoring'
+
+ }
+
+
+
+
+ deploymentNameStructure: deploymentNameStructure
+
+ }
+
 }
+
+
+
 
 var privateEndpointSubnetId = empty(existingVirtualNetworkId)
-  ? virtualNetworkModule.outputs.subnets.PrivateLinkSubnet.id
-  : '${existingVirtualNetworkId}/subnets/${subnets.PrivateLinkSubnet.existingSubnetName}'
+
+ ? virtualNetworkModule.outputs.subnets.PrivateLinkSubnet.id
+
+ : '${existingVirtualNetworkId}/subnets/${subnets.PrivateLinkSubnet.existingSubnetName}'
+
+
+
 
 var virtualNetworkId = empty(existingVirtualNetworkId)
-  ? virtualNetworkModule.outputs.virtualNetworkId
-  : existingVirtualNetworkId
+
+ ? virtualNetworkModule.outputs.virtualNetworkId
+
+ : existingVirtualNetworkId
+
+
+
 
 module storageAccountModule './modules/storage/main.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'storage'), 64)
-  params: {
-    resourceGroupName: replace(rgNamingStructure, '{rgName}', 'storage')
-    location: location
-    storageAccountName: strgName
-    peSubnetId: privateEndpointSubnetId
-    storageContainerName: 'redcap'
-    kind: 'StorageV2'
-    storageAccountSku: 'Standard_LRS'
 
-    virtualNetworkId: virtualNetworkId
-    privateDnsZoneName: 'privatelink.blob.${az.environment().suffixes.storage}'
-    existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
+ name: take(replace(deploymentNameStructure, '{rtype}', 'storage'), 64)
 
-    tags: tags
-    customTags: {
-      workloadType: 'storageAccount'
-    }
+ params: {
 
-    deploymentNameStructure: deploymentNameStructure
+ resourceGroupName: replace(rgNamingStructure, '{rgName}', 'storage')
 
-    keyVaultSecretName: storageAccountKeySecretName
-    keyVaultId: keyVaultModule.outputs.id
-  }
+ location: location
+
+ storageAccountName: strgName
+
+ peSubnetId: privateEndpointSubnetId
+
+ storageContainerName: 'redcap'
+
+ kind: 'StorageV2'
+
+ storageAccountSku: 'Standard_LRS'
+
+
+
+
+ virtualNetworkId: virtualNetworkId
+
+ privateDnsZoneName: 'privatelink.blob.${az.environment().suffixes.storage}'
+
+ existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
+
+
+
+
+ tags: tags
+
+ customTags: {
+
+ workloadType: 'storageAccount'
+
+ }
+
+
+
+
+ deploymentNameStructure: deploymentNameStructure
+
+
+
+
+ keyVaultSecretName: storageAccountKeySecretName
+
+ keyVaultId: keyVaultModule.outputs.id
+
+ }
+
 }
+
+
+
 
 module keyVaultModule './modules/kv/main.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'keyVault'), 64)
-  params: {
-    resourceGroupName: replace(rgNamingStructure, '{rgName}', 'keyVault')
-    keyVaultName: kvName
-    location: location
-    tags: tags
-    customTags: {
-      workloadType: 'keyVault'
-    }
-    peSubnetId: privateEndpointSubnetId
-    virtualNetworkId: virtualNetworkId
-    existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
-    roleAssignments: [
-      {
-        RoleDefinitionId: rolesModule.outputs.roles['Key Vault Administrator']
-        objectId: identityObjectId
-      }
-      {
-        RoleDefinitionId: rolesModule.outputs.roles['Key Vault Secrets User']
-        objectId: uamiModule.outputs.principalId
-        principtalType: 'ServicePrincipal'
-      }
-    ]
-    privateDnsZoneName: 'privatelink.vaultcore.azure.net'
-    secrets: secrets
 
-    deploymentNameStructure: deploymentNameStructure
-  }
+ name: take(replace(deploymentNameStructure, '{rtype}', 'keyVault'), 64)
+
+ params: {
+
+ resourceGroupName: replace(rgNamingStructure, '{rgName}', 'keyVault')
+
+ keyVaultName: kvName
+
+ location: location
+
+ tags: tags
+
+ customTags: {
+
+ workloadType: 'keyVault'
+
+ }
+
+ peSubnetId: privateEndpointSubnetId
+
+ virtualNetworkId: virtualNetworkId
+
+ existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
+
+ roleAssignments: [
+
+ {
+
+ RoleDefinitionId: rolesModule.outputs.roles['Key Vault Administrator']
+
+ objectId: identityObjectId
+
+ }
+
+ {
+
+ RoleDefinitionId: rolesModule.outputs.roles['Key Vault Secrets User']
+
+ objectId: uamiModule.outputs.principalId
+
+ principtalType: 'ServicePrincipal'
+
+ }
+
+ ]
+
+ privateDnsZoneName: 'privatelink.vaultcore.azure.net'
+
+ secrets: secrets
+
+
+
+
+ deploymentNameStructure: deploymentNameStructure
+
+ }
+
 }
+
+
+
 
 module mySqlModule './modules/sql/main.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'mysql'), 64)
-  params: {
-    resourceGroupName: replace(rgNamingStructure, '{rgName}', 'database')
-    flexibleSqlServerName: sqlName
-    location: location
-    tags: tags
 
-    customTags: {
-      workloadType: 'mySqlFlexibleServer'
-    }
-    skuName: mySqlSkuName
-    SkuTier: mySqlSkuTier
-    StorageSizeGB: mySqlStorageSizeGB
-    StorageIops: mySqlStorageIops
-    peSubnetId: empty(existingVirtualNetworkId)
-      ? virtualNetworkModule.outputs.subnets.MySQLFlexSubnet.id
-      : '${existingVirtualNetworkId}/subnets/${subnets.MySQLFlexSubnet.existingSubnetName}'
-    privateDnsZoneName: 'privatelink.mysql.database.azure.com'
-    existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
-    sqlAdminUser: sqlAdmin
-    sqlAdminPasword: sqlPassword
-    mysqlVersion: '8.0.21'
-    // TODO: Consider using workloadname + 'db'
-    databaseName: 'redcapdb'
+ name: take(replace(deploymentNameStructure, '{rtype}', 'mysql'), 64)
 
-    highAvailability: mySqlHighAvailability
-    availabilityZonesEnabled: availabilityZonesEnabled
+ params: {
 
-    roles: rolesModule.outputs.roles
+ resourceGroupName: replace(rgNamingStructure, '{rgName}', 'database')
 
-    uamiId: uamiModule.outputs.id
-    uamiPrincipalId: uamiModule.outputs.principalId
+ flexibleSqlServerName: sqlName
 
-    deploymentScriptName: dplscrName
+ location: location
 
-    // Required charset and collation for REDCap
-    database_charset: 'utf8'
-    database_collation: 'utf8_general_ci'
+ tags: tags
 
-    virtualNetworkId: virtualNetworkId
 
-    deploymentNameStructure: deploymentNameStructure
-  }
+
+
+ customTags: {
+
+ workloadType: 'mySqlFlexibleServer'
+
+ }
+
+ skuName: mySqlSkuName
+
+ SkuTier: mySqlSkuTier
+
+ StorageSizeGB: mySqlStorageSizeGB
+
+ StorageIops: mySqlStorageIops
+
+ peSubnetId: empty(existingVirtualNetworkId)
+
+ ? virtualNetworkModule.outputs.subnets.MySQLFlexSubnet.id
+
+ : '${existingVirtualNetworkId}/subnets/${subnets.MySQLFlexSubnet.existingSubnetName}'
+
+ privateDnsZoneName: 'privatelink.mysql.database.azure.com'
+
+ existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
+
+ sqlAdminUser: sqlAdmin
+
+ sqlAdminPasword: sqlPassword
+
+ mysqlVersion: '8.0.21'
+
+ // TODO: Consider using workloadname + 'db'
+
+ databaseName: 'redcapdb'
+
+
+
+
+ highAvailability: mySqlHighAvailability
+
+ availabilityZonesEnabled: availabilityZonesEnabled
+
+
+
+
+ roles: rolesModule.outputs.roles
+
+
+
+
+ uamiId: uamiModule.outputs.id
+
+ uamiPrincipalId: uamiModule.outputs.principalId
+
+
+
+
+ deploymentScriptName: dplscrName
+
+
+
+
+ // Required charset and collation for REDCap
+
+ database_charset: 'utf8'
+
+ database_collation: 'utf8_general_ci'
+
+
+
+
+ virtualNetworkId: virtualNetworkId
+
+
+
+
+ deploymentNameStructure: deploymentNameStructure
+
+ }
+
 }
+
+
+
 
 resource webAppResourceGroup 'Microsoft.Resources/resourceGroups@2023-07-01' = {
-  name: replace(rgNamingStructure, '{rgName}', 'web')
-  location: location
-  tags: union(tags, {
-    workloadType: 'web'
-  })
+
+ name: replace(rgNamingStructure, '{rgName}', 'web')
+
+ location: location
+
+ tags: union(tags, {
+
+ workloadType: 'web'
+
+ })
+
 }
 
+
+
+
 module webAppModule './modules/webapp/main.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'appService'), 64)
-  scope: webAppResourceGroup
-  params: {
-    webAppName: webAppName
-    appServicePlanName: planName
-    location: location
-    skuName: appServiceSkuName
-    peSubnetId: privateEndpointSubnetId
-    appInsights_connectionString: monitoring.outputs.appInsightsResourceId
-    appInsights_instrumentationKey: monitoring.outputs.appInsightsInstrumentationKey
-    linuxFxVersion: 'PHP|${phpVersion}'
-    tags: tags
-    customTags: {
-      workloadType: 'webApp'
-    }
 
-    publicNetworkAccessEnabled: appServicePublicNetworkAccessEnabled
-    allowedPublicIpCidrs: appServiceAllowedPublicIpCidrs
+ name: take(replace(deploymentNameStructure, '{rtype}', 'appService'), 64)
+ scope: webAppResourceGroup
+ params: {
+ webAppName: webAppName
+ appServicePlanName: planName
+ location: location
+ skuName: appServiceSkuName
+ peSubnetId: privateEndpointSubnetId
+ appInsights_connectionString: monitoring.outputs.appInsightsResourceId
+ appInsights_instrumentationKey: monitoring.outputs.appInsightsInstrumentationKey
+ linuxFxVersion: 'PHP|${phpVersion}'
+ tags: tags
+ customTags: {
+ workloadType: 'webApp'
+ }
+publicNetworkAccessEnabled: appServicePublicNetworkAccessEnabled
 
-    existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
-    privateDnsZoneName: 'privatelink.azurewebsites.net'
-    virtualNetworkId: virtualNetworkId
+allowedPublicIpCidrs: appServiceAllowedPublicIpCidrs
+allowedScmIpCidrs: appServiceAllowedScmIpCidrs
 
-    redcapZipUrl: redcapZipUrl
-    dbHostName: mySqlModule.outputs.fqdn
-    dbName: mySqlModule.outputs.databaseName
+ existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
+ privateDnsZoneName: 'privatelink.azurewebsites.net'
+ virtualNetworkId: virtualNetworkId
+ redcapZipUrl: redcapZipUrl
+ dbHostName: mySqlModule.outputs.fqdn
+ dbName: mySqlModule.outputs.databaseName
+ dbUserNameSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[2]
+ dbPasswordSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[3]
+ redcapCommunityUsernameSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[1]
+ redcapCommunityPasswordSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[0]
+ redcapVersion: redcapVersion
 
-    dbUserNameSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[2]
-    dbPasswordSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[3]
+ storageAccountKeySecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[4]
+ storageAccountContainerName: storageAccountModule.outputs.containerName
+ storageAccountName: storageAccountModule.outputs.name
 
-    redcapCommunityUsernameSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[1]
-    redcapCommunityPasswordSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[0]
-    redcapVersion: redcapVersion
+ // Enable VNet integration
+ integrationSubnetId: empty(existingVirtualNetworkId)
+ ? virtualNetworkModule.outputs.subnets.IntegrationSubnet.id
+ : '${existingVirtualNetworkId}/subnets/${subnets.IntegrationSubnet.existingSubnetName}'
 
-    storageAccountKeySecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[4]
-    storageAccountContainerName: storageAccountModule.outputs.containerName
-    storageAccountName: storageAccountModule.outputs.name
+ scmRepoUrl: scmRepoUrl
+ scmRepoBranch: scmRepoBranch
+ prerequisiteCommand: prerequisiteCommand
 
-    // Enable VNet integration
-    integrationSubnetId: empty(existingVirtualNetworkId)
-      ? virtualNetworkModule.outputs.subnets.IntegrationSubnet.id
-      : '${existingVirtualNetworkId}/subnets/${subnets.IntegrationSubnet.existingSubnetName}'
+ smtpFQDN: smtpFQDN
+ smtpFromEmailAddress: smtpFromEmailAddress
+ smtpPort: smtpPort
 
-    scmRepoUrl: scmRepoUrl
-    scmRepoBranch: scmRepoBranch
-    prerequisiteCommand: prerequisiteCommand
+ deploymentNameStructure: deploymentNameStructure
 
-    smtpFQDN: smtpFQDN
-    smtpFromEmailAddress: smtpFromEmailAddress
-    smtpPort: smtpPort
+ uamiId: uamiModule.outputs.id
 
-    deploymentNameStructure: deploymentNameStructure
+ availabilityZonesEnabled: availabilityZonesEnabled
 
-    uamiId: uamiModule.outputs.id
+ enablePrivateEndpoint: enableAppServicePrivateEndpoint
 
-    availabilityZonesEnabled: availabilityZonesEnabled
-    enablePrivateEndpoint: enableAppServicePrivateEndpoint
-
-    timeZone: appServiceTimeZone
-  }
+ timeZone: appServiceTimeZone
+ }
 }
 
 module uamiModule 'modules/uami/main.bicep' = {
-  name: take(replace(deploymentNameStructure, '{rtype}', 'uami'), 64)
-  scope: webAppResourceGroup
-  params: {
-    tags: tags
-    location: location
-    uamiName: uamiName
-  }
+ name: take(replace(deploymentNameStructure, '{rtype}', 'uami'), 64)
+ scope: webAppResourceGroup
+ params: {
+ tags: tags
+ location: location
+ uamiName: uamiName
+ }
 }
 
 // // The web app URL

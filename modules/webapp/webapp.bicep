@@ -15,8 +15,11 @@ param dbPasswordSecretRef string
 @description('Whether the App Service public endpoint is enabled.')
 param publicNetworkAccessEnabled bool = false
 
-@description('IPv4 CIDRs permitted to access the App Service public endpoint and SCM endpoint.')
+@description('IPv4 CIDRs permitted to access the App Service public endpoint.')
 param allowedPublicIpCidrs array = []
+
+@description('Allowed public IP CIDRs for SCM/Kudu access')
+param allowedScmIpCidrs array = []
 
 param peSubnetId string
 param privateDnsZoneId string
@@ -197,12 +200,12 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
       ]
 
       scmIpSecurityRestrictions: [
-        for (cidr, i) in allowedPublicIpCidrs: {
-          name: 'Allowed-Public-IP-${i + 1}'
+        for (cidr, i) in allowedScmIpCidrs: {
+          name: 'Allowed-SCM-IP-${i + 1}'
           ipAddress: cidr
           action: 'Allow'
           priority: 100 + i
-          description: 'Approved administrative public IP CIDR'
+          description: 'Approved SCM administrative CIDR'
         }
       ]
     }

@@ -6,6 +6,7 @@ param environment = 'dev'
 param workloadName = 'redcap'
 param namingConvention = '{workloadName}-{env}-{rtype}-{loc}-{seq}'
 param sequence = 1
+param enableBastion = true
 
 // Match the PHP runtime validated for the REDCap platform.
 param phpVersion = '8.5'
@@ -16,8 +17,9 @@ param vnetAddressSpace = '10.240.10.0/24'
 
 // DEV-only administrative access through UNT VPN.
 // Revalidate against official VPN egress ranges before QA/PROD.
-param appServicePublicNetworkAccessEnabled = false
+param appServicePublicNetworkAccessEnabled = true
 param appServiceAllowedPublicIpCidrs = []
+param appServiceAllowedScmIpCidrs = ['129.120.67.2/32']
 
 // There are two options for obtaining the REDCap zip file:
 // 1. Specify a URL to a publicly accessible zip file.

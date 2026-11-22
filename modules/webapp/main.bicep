@@ -33,7 +33,7 @@ param enablePrivateEndpoint bool
 
 param publicNetworkAccessEnabled bool = false
 param allowedPublicIpCidrs array = []
-
+param allowedScmIpCidrs array = []
 param scmRepoUrl string
 param scmRepoBranch string
 @secure()
@@ -80,6 +80,7 @@ module appService 'webapp.bicep' = {
 
     publicNetworkAccessEnabled: publicNetworkAccessEnabled
     allowedPublicIpCidrs: allowedPublicIpCidrs
+    allowedScmIpCidrs: allowedScmIpCidrs
 
     appInsights_connectionString: appInsights_connectionString
     appInsights_instrumentationKey: appInsights_instrumentationKey
