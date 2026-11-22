@@ -101,7 +101,14 @@ echo "Updating database connection info in database.php" >> /home/site/log-$stam
 
 cd /home/site/wwwroot
 
-wget --no-check-certificate https://dl.cacerts.digicert.com/DigiCertGlobalRootCA.crt.pem
+dbSslCaPath='/etc/ssl/certs/ca-certificates.crt'
+
+if [ ! -s "$dbSslCaPath" ]; then
+    echo "ERROR: System CA bundle not found or empty at $dbSslCaPath" | tee -a "/home/site/log-$stamp.txt"
+    exit 1
+fi
+
+echo "Using system CA bundle at $dbSslCaPath" >> "/home/site/log-$stamp.txt"
 
 sed -i "s|hostname[[:space:]]*= '';|hostname = getenv('DBHostName');|" database.php
 sed -i "s|db[[:space:]]*= '';|db = getenv('DBName');|" database.php

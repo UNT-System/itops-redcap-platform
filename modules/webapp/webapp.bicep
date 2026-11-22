@@ -67,7 +67,7 @@ resource appSrvcPlan 'Microsoft.Web/serverfarms@2023-12-01' = {
   }
 }
 
-var DBSslCa = '/home/site/wwwroot/DigiCertGlobalRootCA.crt.pem'
+var DBSslCa = '/etc/ssl/certs/ca-certificates.crt'
 
 resource webApp 'Microsoft.Web/sites@2023-12-01' = {
   name: webAppName
