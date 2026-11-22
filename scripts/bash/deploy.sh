@@ -65,7 +65,11 @@ if [ -z "$APPSETTING_redcapAppZip" ]; then
 
 else
   echo "Downloading REDCap zip file from storage" >> /home/site/log-$stamp.txt
-  wget -q -O "$redcapZipPath" "$APPSETTING_redcapAppZip"
+
+  if ! wget -O "$redcapZipPath" "$APPSETTING_redcapAppZip" >> "/home/site/log-$stamp.txt" 2>&1; then
+    echo "ERROR: Failed to download the configured REDCap ZIP artifact" | tee -a "/home/site/log-$stamp.txt"
+    exit 1
+  fi
 fi
 
 if [ ! -s "$redcapZipPath" ]; then
