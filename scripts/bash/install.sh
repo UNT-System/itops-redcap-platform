@@ -24,4 +24,9 @@ UPDATE $APPSETTING_DBName.redcap_config SET value = '$APPSETTING_StorageKey' WHE
 UPDATE $APPSETTING_DBName.redcap_config SET value = '$APPSETTING_StorageContainerName' WHERE field_name = 'azure_container';
 UPDATE $APPSETTING_DBName.redcap_config SET value = '4' WHERE field_name = 'edoc_storage_option';
 REPLACE INTO $APPSETTING_DBName.redcap_config (field_name, value) VALUES ('azure_quickstart', '1');
+UPDATE $APPSETTING_DBName.redcap_config SET value = 'UNT System REDCap Administrator' WHERE field_name = 'project_contact_name';
+UPDATE $APPSETTING_DBName.redcap_config SET value = 'redcapdev@untsystem.edu' WHERE field_name = 'project_contact_email';
+UPDATE $APPSETTING_DBName.redcap_config SET value = 'UNT System REDCap Administrator' WHERE field_name = 'homepage_contact';
+UPDATE $APPSETTING_DBName.redcap_config SET value = 'redcapdev@untsystem.edu' WHERE field_name = 'homepage_contact_email';
+UPDATE $APPSETTING_DBName.redcap_config SET value = '1' WHERE field_name = 'database_query_tool_enabled';
 EOF
