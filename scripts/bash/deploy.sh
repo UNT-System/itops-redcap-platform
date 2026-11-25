@@ -16,13 +16,11 @@ stamp=$(date +%Y-%m-%d-%H-%M)
 
 ####################################################################################
 #
-# Configure mysqli extension
+# Create directory for REDCap PHP configuration
 #
 ####################################################################################
 
-echo "Configuring mysqli extension" >> /home/site/log-$stamp.txt
 mkdir -p /home/site/ini
-echo "extension=/usr/local/lib/php/extensions/no-debug-non-zts-20220829/mysqli.so" >> /home/site/ini/extensions.ini
 
 ####################################################################################
 #
