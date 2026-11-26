@@ -119,26 +119,7 @@ param existingVirtualNetworkId string = ''
 param appServiceTimeZone string = 'UTC'
 
 var sequenceFormatted = format('{0:00}', sequence)
-var rgNamingStructure = replace(
-
- replace(
- replace(
- replace(replace(namingConvention, '{rtype}', 'rg'), '{workloadName}', '${workloadName}-{rgName}'),
- '{loc}',
- location
- ),
-
- '{seq}',
-
- sequenceFormatted
-
- ),
-
- '{env}',
-
- environment
-
-)
+var rgNamingStructure = 'rg-${workloadName}-{rgName}-${environment}-${location}-${sequenceFormatted}'
 
 // The name of the VNet is either a new name or the name of the existing VNet parsed from the resource ID
 
@@ -585,7 +566,7 @@ module monitoring './modules/monitoring/main.bicep' = {
 
  params: {
 
- resourceGroupName: replace(rgNamingStructure, '{rgName}', 'monitoring')
+ resourceGroupName: replace(rgNamingStructure, '{rgName}', 'management')
 
  appInsightsName: 'appInsights-${webAppName}'
 
@@ -599,12 +580,9 @@ module monitoring './modules/monitoring/main.bicep' = {
 
  tags: tags
 
- customTags: {
-
- workloadType: 'monitoring'
-
- }
-
+customTags: {
+  workloadType: 'management'
+}
 
 
 
@@ -641,7 +619,7 @@ module storageAccountModule './modules/storage/main.bicep' = {
 
  params: {
 
- resourceGroupName: replace(rgNamingStructure, '{rgName}', 'storage')
+  resourceGroupName: replace(rgNamingStructure, '{rgName}', 'data')
 
  location: location
 
@@ -669,19 +647,11 @@ module storageAccountModule './modules/storage/main.bicep' = {
 
  tags: tags
 
- customTags: {
-
- workloadType: 'storageAccount'
-
- }
-
-
-
+customTags: {
+  workloadType: 'data'
+}
 
  deploymentNameStructure: deploymentNameStructure
-
-
-
 
  keyVaultSecretName: storageAccountKeySecretName
 
@@ -691,16 +661,13 @@ module storageAccountModule './modules/storage/main.bicep' = {
 
 }
 
-
-
-
 module keyVaultModule './modules/kv/main.bicep' = {
 
  name: take(replace(deploymentNameStructure, '{rtype}', 'keyVault'), 64)
 
  params: {
 
- resourceGroupName: replace(rgNamingStructure, '{rgName}', 'keyVault')
+resourceGroupName: replace(rgNamingStructure, '{rgName}', 'management')
 
  keyVaultName: kvName
 
@@ -708,11 +675,9 @@ module keyVaultModule './modules/kv/main.bicep' = {
 
  tags: tags
 
- customTags: {
-
- workloadType: 'keyVault'
-
- }
+customTags: {
+  workloadType: 'management'
+}
 
  peSubnetId: privateEndpointSubnetId
 
@@ -764,7 +729,7 @@ module mySqlModule './modules/sql/main.bicep' = {
 
  params: {
 
- resourceGroupName: replace(rgNamingStructure, '{rgName}', 'database')
+resourceGroupName: replace(rgNamingStructure, '{rgName}', 'data')
 
  flexibleSqlServerName: sqlName
 
@@ -772,14 +737,10 @@ module mySqlModule './modules/sql/main.bicep' = {
 
  tags: tags
 
+customTags: {
+  workloadType: 'data'
+}
 
-
-
- customTags: {
-
- workloadType: 'mySqlFlexibleServer'
-
- }
 
  skuName: mySqlSkuName
 
