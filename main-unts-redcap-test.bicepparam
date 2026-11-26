@@ -6,7 +6,6 @@ param environment = 'test'
 param workloadName = 'redcap'
 param namingConvention = '{workloadName}-{env}-{rtype}-{loc}-{seq}'
 param sequence = 1
-param enableBastion = false
 
 // Match the PHP runtime validated for the REDCap platform.
 param phpVersion = '8.5'

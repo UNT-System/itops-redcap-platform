@@ -58,9 +58,6 @@ param deploymentTime string = utcNow()
 
 param enableAppServicePrivateEndpoint bool = true
 
-@description('Deploy Azure Bastion when this template creates the virtual network.')
-param enableBastion bool = false
-
 @description('Whether the App Service public endpoint is enabled.')
 param appServicePublicNetworkAccessEnabled bool = false
 
@@ -73,7 +70,6 @@ param appServiceAllowedScmIpCidrs array = []
 @description('The password to use for the MySQL Flexible Server admin account \'sqladmin\'.')
 @secure()
 param sqlPassword string
-
 
 @description('Whether High Availability is enabled for the MySQL Flexible Server. Zone redundant or same zone HA is determined by the value of availabilityZonesEnabled.')
 @allowed([
@@ -129,9 +125,6 @@ var vnetName = empty(existingVirtualNetworkId)
 
  : split(existingVirtualNetworkId, '/')[8]
 
-
-
-
 var strgName = nameModule[1].outputs.shortName
 
 var webAppName = nameModule[2].outputs.shortName
@@ -148,13 +141,7 @@ var dplscrName = nameModule[7].outputs.shortName
 
 var lawName = nameModule[8].outputs.shortName
 
-
-
-
 var deploymentNameStructure = '${workloadName}-${environment}-${sequenceFormatted}-{rtype}-${deploymentTime}'
-
-
-
 
 // TODO: Define type
 
@@ -185,52 +172,6 @@ param subnets object = {
  {
 
  service: 'Microsoft.Storage'
-
- locations: [
-
- location
-
- ]
-
- }
-
- ]
-
- }
-
- ComputeSubnet: {
-
- addressPrefix: cidrSubnet(vnetAddressSpace, 27, 1)
-
- serviceEndpoints: [
-
- {
-
- service: 'Microsoft.KeyVault'
-
- locations: [
-
- location
-
- ]
-
- }
-
- {
-
- service: 'Microsoft.Storage'
-
- locations: [
-
- location
-
- ]
-
- }
-
- {
-
- service: 'Microsoft.Web'
 
  locations: [
 
@@ -332,39 +273,7 @@ param subnets object = {
 
  }
 
-
-
-
- AzureBastionSubnet: {
-
- // Dedicated /26 subnet required for Azure Bastion.
-
- // Index 3 resolves to 10.240.10.192/26 for DEV.
-
- addressPrefix: cidrSubnet(vnetAddressSpace, 26, 3)
-
- serviceEndpoints: []
-
 }
-
-}
-
-
-
-
-var bastionName = '${workloadName}-${environment}-bastion-${location}-${sequenceFormatted}'
-
-var bastionPublicIpName = '${workloadName}-${environment}-bastion-pip-${location}-${sequenceFormatted}'
-
-
-
-
-// Do not automatically add Bastion to an externally supplied virtual network.
-
-var deployBastion = enableBastion && empty(existingVirtualNetworkId)
-
-
-
 
 var tags = {
 
@@ -373,9 +282,6 @@ var tags = {
  environment: environment
 
 }
-
-
-
 
 var secrets = {
 
@@ -388,9 +294,6 @@ var secrets = {
  redcapCommunityPassword: redcapCommunityPassword
 
 }
-
-
-
 
 var resourceTypes = [
 
@@ -413,9 +316,6 @@ var resourceTypes = [
  'law'
 
 ]
-
-
-
 
 @batchSize(1)
 
@@ -447,17 +347,11 @@ module nameModule 'modules/common/createValidAzResourceName.bicep' = [
 
 ]
 
-
-
-
 module rolesModule './modules/common/roles.bicep' = {
 
  name: take(replace(deploymentNameStructure, '{rtype}', 'roles'), 64)
 
 }
-
-
-
 
 var storageAccountKeySecretName = 'storageKey'
 
@@ -468,9 +362,6 @@ var defaultSecretNames = map(items(secrets), s => s.key)
 var additionalSecretNames = [storageAccountKeySecretName]
 
 var secretNames = concat(defaultSecretNames, additionalSecretNames)
-
-
-
 
 // The output will be in alphabetical order
 
@@ -489,9 +380,6 @@ module kvSecretReferencesModule './modules/common/appSvcKeyVaultRefs.bicep' = {
  }
 
 }
-
-
-
 
 module virtualNetworkModule './modules/networking/main.bicep' = if (empty(existingVirtualNetworkId)) {
 
@@ -519,46 +407,11 @@ module virtualNetworkModule './modules/networking/main.bicep' = if (empty(existi
 
  }
 
-
-
-
  deploymentNameStructure: deploymentNameStructure
 
  }
 
 }
-
-
-
-
-module bastionModule './modules/bastion/main.bicep' = if (deployBastion) {
-
- name: take(replace(deploymentNameStructure, '{rtype}', 'bastion'), 64)
-
- scope: resourceGroup(replace(rgNamingStructure, '{rgName}', 'network'))
-
- params: {
-
- bastionName: bastionName
-
- publicIpName: bastionPublicIpName
-
- location: location
-
- azureBastionSubnetId: virtualNetworkModule.outputs.subnets.AzureBastionSubnet.id
-
- tags: union(tags, {
-
- workloadType: 'bastion'
-
- })
-
- }
-
-}
-
-
-
 
 module monitoring './modules/monitoring/main.bicep' = {
 
@@ -584,16 +437,11 @@ customTags: {
   workloadType: 'management'
 }
 
-
-
  deploymentNameStructure: deploymentNameStructure
 
  }
 
 }
-
-
-
 
 var privateEndpointSubnetId = empty(existingVirtualNetworkId)
 
@@ -601,17 +449,11 @@ var privateEndpointSubnetId = empty(existingVirtualNetworkId)
 
  : '${existingVirtualNetworkId}/subnets/${subnets.PrivateLinkSubnet.existingSubnetName}'
 
-
-
-
 var virtualNetworkId = empty(existingVirtualNetworkId)
 
  ? virtualNetworkModule.outputs.virtualNetworkId
 
  : existingVirtualNetworkId
-
-
-
 
 module storageAccountModule './modules/storage/main.bicep' = {
 
@@ -633,17 +475,11 @@ module storageAccountModule './modules/storage/main.bicep' = {
 
  storageAccountSku: 'Standard_LRS'
 
-
-
-
  virtualNetworkId: virtualNetworkId
 
  privateDnsZoneName: 'privatelink.blob.${az.environment().suffixes.storage}'
 
  existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
-
-
-
 
  tags: tags
 
@@ -711,17 +547,11 @@ customTags: {
 
  secrets: secrets
 
-
-
-
  deploymentNameStructure: deploymentNameStructure
 
  }
 
 }
-
-
-
 
 module mySqlModule './modules/sql/main.bicep' = {
 
@@ -740,7 +570,6 @@ resourceGroupName: replace(rgNamingStructure, '{rgName}', 'data')
 customTags: {
   workloadType: 'data'
 }
-
 
  skuName: mySqlSkuName
 
@@ -770,32 +599,17 @@ customTags: {
 
  databaseName: 'redcapdb'
 
-
-
-
  highAvailability: mySqlHighAvailability
 
  availabilityZonesEnabled: availabilityZonesEnabled
 
-
-
-
  roles: rolesModule.outputs.roles
-
-
-
 
  uamiId: uamiModule.outputs.id
 
  uamiPrincipalId: uamiModule.outputs.principalId
 
-
-
-
  deploymentScriptName: dplscrName
-
-
-
 
  // Required charset and collation for REDCap
 
@@ -803,22 +617,13 @@ customTags: {
 
  database_collation: 'utf8_general_ci'
 
-
-
-
  virtualNetworkId: virtualNetworkId
-
-
-
 
  deploymentNameStructure: deploymentNameStructure
 
  }
 
 }
-
-
-
 
 resource webAppResourceGroup 'Microsoft.Resources/resourceGroups@2023-07-01' = {
 
@@ -833,9 +638,6 @@ resource webAppResourceGroup 'Microsoft.Resources/resourceGroups@2023-07-01' = {
  })
 
 }
-
-
-
 
 module webAppModule './modules/webapp/main.bicep' = {
 
