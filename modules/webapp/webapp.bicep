@@ -26,6 +26,7 @@ param privateDnsZoneId string
 param integrationSubnetId string
 @secure()
 param redcapZipUrl string
+param redcapZipSha256 string = ''
 #disable-next-line secure-secrets-in-params
 param redcapCommunityUsernameSecretRef string
 #disable-next-line secure-secrets-in-params
@@ -114,6 +115,10 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'redcapAppZip'
           value: redcapZipUrl
+        }
+        {
+          name: 'redcapAppZipSha256'
+          value: redcapZipSha256
         }
         {
           name: 'zipVersion'

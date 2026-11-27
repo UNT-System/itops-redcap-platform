@@ -26,6 +26,8 @@ param appServiceAllowedScmIpCidrs = ['129.120.67.2/32']
 // 2. Specify a REDCap community username and password to download the zip file from the REDCap community.
 //    Do not specify a URL if you are using this option. The deployment script will download the zip file from the REDCap community.
 param redcapZipUrl = ''
+// Required when redcapZipUrl references an immutable REDCap artifact.
+param redcapZipSha256 = ''
 // -- OR --
 param redcapCommunityUsername = ''
 param redcapCommunityPassword = ''

@@ -25,9 +25,11 @@ param identityObjectId string
 
 @description('The address space for the virtual network. Subnets will be carved out. Minimum IPv4 size: /24.')
 param vnetAddressSpace string
-@description('If available, the public URL to download the REDCap zip file from. Used for debugging purposes. Does not need to be specified when downloading from the REDCap community using a username and password.')
+@description('URL of an immutable REDCap ZIP artifact. When specified, redcapZipSha256 must contain the expected SHA-256 hash.')
 @secure()
 param redcapZipUrl string = ''
+@description('Expected SHA-256 hash of the REDCap ZIP artifact. Required when redcapZipUrl is specified.')
+param redcapZipSha256 string = ''
 @description('REDCap Community site username for downloading the REDCap zip file.')
 @secure()
 param redcapCommunityUsername string
@@ -665,6 +667,7 @@ allowedScmIpCidrs: appServiceAllowedScmIpCidrs
  privateDnsZoneName: 'privatelink.azurewebsites.net'
  virtualNetworkId: virtualNetworkId
  redcapZipUrl: redcapZipUrl
+ redcapZipSha256: redcapZipSha256
  dbHostName: mySqlModule.outputs.fqdn
  dbName: mySqlModule.outputs.databaseName
  dbUserNameSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[2]

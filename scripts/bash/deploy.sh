@@ -25,7 +25,7 @@ mkdir -p /home/site/ini
 ####################################################################################
 #
 # Download REDCap zip file and unzip to wwwroot
-# If zip file path exists just download it; otherwise 
+# If zip file path exists just download it; otherwise
 # make a call # to REDCap community site and download it
 #
 ####################################################################################
@@ -50,7 +50,7 @@ if [ -z "$APPSETTING_redcapAppZip" ]; then
     echo "zipVersion is null or empty. Setting to latest" >> /home/site/log-$stamp.txt
     export APPSETTING_zipVersion="latest"
   fi
-  
+
   wget --method=post -O "$redcapZipPath" -q --body-data="username=$APPSETTING_redcapCommunityUsername&password=$APPSETTING_redcapCommunityPassword&version=$APPSETTING_zipVersion&install=1" --header=Content-Type:application/x-www-form-urlencoded https://redcap.vumc.org/plugins/redcap_consortium/versions.php
 
   # check to see if the redcap.zip file contains the word error
@@ -80,6 +80,23 @@ echo "Downloaded REDCap ZIP size: $(stat -c%s "$redcapZipPath") bytes" >> "/home
 if ! unzip -tq "$redcapZipPath" >/dev/null; then
   echo "ERROR: Downloaded REDCap artifact is not a valid ZIP file." >> "/home/site/log-$stamp.txt"
   exit 1
+fi
+
+if [ -n "$APPSETTING_redcapAppZip" ]; then
+  if [ -z "$APPSETTING_redcapAppZipSha256" ]; then
+    echo "ERROR: redcapAppZipSha256 is required when deploying a configured REDCap ZIP artifact." >> "/home/site/log-$stamp.txt"
+    exit 1
+  fi
+
+  actualRedcapZipSha256="$(sha256sum "$redcapZipPath" | awk '{print $1}')"
+  expectedRedcapZipSha256="$(printf '%s' "$APPSETTING_redcapAppZipSha256" | tr '[:upper:]' '[:lower:]')"
+
+  if [ "$actualRedcapZipSha256" != "$expectedRedcapZipSha256" ]; then
+    echo "ERROR: REDCap ZIP SHA-256 verification failed." >> "/home/site/log-$stamp.txt"
+    exit 1
+  fi
+
+  echo "REDCap ZIP SHA-256 verification passed." >> "/home/site/log-$stamp.txt"
 fi
 
 echo "Unzipping redcap.zip" >> /home/site/log-$stamp.txt
@@ -138,7 +155,7 @@ cp /home/site/repository/Files/settings.ini /home/site/ini/redcap.ini
 
 ####################################################################################
 #
-# For better security, it is recommended that you enable the 
+# For better security, it is recommended that you enable the
 # session.cookie_secure option in your web server's PHP.INI file
 #
 ####################################################################################

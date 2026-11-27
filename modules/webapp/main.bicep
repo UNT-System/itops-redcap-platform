@@ -1,5 +1,4 @@
 param location string = resourceGroup().location
-
 param webAppName string
 param appServicePlanName string
 param skuName string
@@ -14,23 +13,17 @@ param peSubnetId string
 param privateDnsZoneName string
 param virtualNetworkId string
 param integrationSubnetId string
-
 param availabilityZonesEnabled bool = false
-
 param smtpFQDN string = ''
 param smtpPort string = ''
 param smtpFromEmailAddress string = ''
-
 #disable-next-line secure-secrets-in-params
 param storageAccountKeySecretRef string
 param storageAccountName string
 param storageAccountContainerName string
-
 param appInsights_connectionString string
 param appInsights_instrumentationKey string
-
 param enablePrivateEndpoint bool
-
 param publicNetworkAccessEnabled bool = false
 param allowedPublicIpCidrs array = []
 param allowedScmIpCidrs array = []
@@ -38,23 +31,19 @@ param scmRepoUrl string
 param scmRepoBranch string
 @secure()
 param redcapZipUrl string
+param redcapZipSha256 string = ''
 param redcapVersion string = ''
 #disable-next-line secure-secrets-in-params
 param redcapCommunityUsernameSecretRef string
 #disable-next-line secure-secrets-in-params
 param redcapCommunityPasswordSecretRef string
 param prerequisiteCommand string
-
 param existingPrivateDnsZonesResourceGroupId string = ''
-
 param timeZone string = 'UTC'
-
 param uamiId string
-
 // Disabling this check because this is not a secret; it's a reference to Key Vault
 #disable-next-line secure-secrets-in-params
 param dbPasswordSecretRef string
-
 param deploymentNameStructure string
 
 var mergeTags = union(tags, customTags)
@@ -77,36 +66,28 @@ module appService 'webapp.bicep' = {
       ? privateDns.outputs.privateDnsId
       : '${existingPrivateDnsZonesResourceGroupId}/providers/Microsoft.Network/privateDnsZones/${privateDnsZoneName}'
     integrationSubnetId: integrationSubnetId
-
     publicNetworkAccessEnabled: publicNetworkAccessEnabled
     allowedPublicIpCidrs: allowedPublicIpCidrs
     allowedScmIpCidrs: allowedScmIpCidrs
-
     appInsights_connectionString: appInsights_connectionString
     appInsights_instrumentationKey: appInsights_instrumentationKey
-
     redcapZipUrl: redcapZipUrl
+    redcapZipSha256: redcapZipSha256
     redcapCommunityUsernameSecretRef: redcapCommunityUsernameSecretRef
     redcapCommunityPasswordSecretRef: redcapCommunityPasswordSecretRef
     redcapVersion: redcapVersion
-
     scmRepoUrl: scmRepoUrl
     scmRepoBranch: scmRepoBranch
     prerequisiteCommand: prerequisiteCommand
-
     storageAccountContainerName: storageAccountContainerName
     storageAccountKeySecretRef: storageAccountKeySecretRef
     storageAccountName: storageAccountName
-
     smtpFQDN: smtpFQDN
     smtpFromEmailAddress: smtpFromEmailAddress
     smtpPort: smtpPort
-
     uamiId: uamiId
-
     availabiltyZonesEnabled: availabilityZonesEnabled
     enablePrivateEndpoint: enablePrivateEndpoint
-
     timeZone: timeZone
   }
 }
