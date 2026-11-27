@@ -154,197 +154,110 @@ param subnets object = {
  // TODO: Add existingSubnetName property for existing subnet
 
  PrivateLinkSubnet: {
-
  addressPrefix: cidrSubnet(vnetAddressSpace, 27, 0)
-
  serviceEndpoints: [
-
  {
 
  service: 'Microsoft.KeyVault'
-
  locations: [
-
  location
-
  ]
-
  }
-
  {
 
  service: 'Microsoft.Storage'
-
  locations: [
-
  location
-
  ]
-
  }
-
  ]
-
  }
 
  IntegrationSubnet: {
 
  // Two /27 have already been created, which add up to a /26. This the second /26 (index = 1).
-
  addressPrefix: cidrSubnet(vnetAddressSpace, 26, 1)
-
  serviceEndpoints: [
-
  {
-
  service: 'Microsoft.KeyVault'
-
  locations: [
-
  location
-
  ]
-
  }
-
  {
-
  service: 'Microsoft.Storage'
-
  locations: [
-
  location
-
  ]
-
  }
-
  {
-
  service: 'Microsoft.Web'
-
  locations: [
-
  location
-
  ]
-
  }
-
  ]
-
  delegation: 'Microsoft.Web/serverFarms'
-
  }
 
  MySQLFlexSubnet: {
-
  // Allocate a /27 for MySQL Flexible Server to allow future growth and HA.
-
  addressPrefix: cidrSubnet(vnetAddressSpace, 27, 4)
-
  serviceEndpoints: [
-
  {
-
  service: 'Microsoft.KeyVault'
-
  locations: [
-
  location
-
  ]
-
  }
-
  {
-
  service: 'Microsoft.Storage'
-
  locations: [
-
  location
-
  ]
-
  }
-
  ]
-
  delegation: 'Microsoft.DBforMySQL/flexibleServers'
-
  }
-
 }
-
 var tags = {
-
  workload: workloadName
-
  environment: environment
-
 }
 
 var secrets = {
-
  sqlAdminName: mySqlModule.outputs.sqlAdmin
-
  sqlPassword: sqlPassword
-
  redcapCommunityUsername: redcapCommunityUsername
-
  redcapCommunityPassword: redcapCommunityPassword
-
 }
 
 var resourceTypes = [
-
  'vnet'
-
  'st'
-
  'app'
-
  'kv'
-
  'mysql'
-
  'plan'
-
  'uami'
-
  'dplscr'
-
  'law'
-
 ]
 
 @batchSize(1)
 
 module nameModule 'modules/common/createValidAzResourceName.bicep' = [
-
  for workload in resourceTypes: {
-
  name: take(replace(deploymentNameStructure, '{rtype}', 'nameGen-${workload}'), 64)
-
  params: {
-
  location: location
-
  environment: environment
-
  namingConvention: namingConvention
-
  resourceType: workload
-
  sequence: sequence
-
  workloadName: workloadName
-
  addRandomChars: 4
-
  }
-
  }
 
 ]
@@ -365,6 +278,10 @@ module artifactStorageNameModule 'modules/common/createValidAzResourceName.bicep
 }
 
 var artifactStorageName = artifactStorageNameModule.outputs.shortName
+// Communication Services names are intentionally explicit rather than routed through
+// the shared name generator, which does not currently model ACS resource types.
+var communicationServiceName = '${workloadName}-${environment}-acs-${sequenceFormatted}'
+var emailCommunicationServiceName = '${workloadName}-${environment}-email-${sequenceFormatted}'
 
 module rolesModule './modules/common/roles.bicep' = {
 
@@ -401,57 +318,33 @@ module kvSecretReferencesModule './modules/common/appSvcKeyVaultRefs.bicep' = {
 }
 
 module virtualNetworkModule './modules/networking/main.bicep' = if (empty(existingVirtualNetworkId)) {
-
  name: take(replace(deploymentNameStructure, '{rtype}', 'network'), 64)
-
  params: {
-
  resourceGroupName: replace(rgNamingStructure, '{rgName}', 'network')
-
  virtualNetworkName: vnetName
-
  vnetAddressPrefix: vnetAddressSpace
-
  location: location
-
  subnets: subnets
-
  customDnsIPs: []
-
  tags: tags
-
  customTags: {
-
  workloadType: 'networking'
-
  }
 
  deploymentNameStructure: deploymentNameStructure
-
  }
-
 }
 
 module monitoring './modules/monitoring/main.bicep' = {
-
  name: take(replace(deploymentNameStructure, '{rtype}', 'monitoring'), 64)
-
  params: {
-
  resourceGroupName: replace(rgNamingStructure, '{rgName}', 'management')
-
  appInsightsName: 'appInsights-${webAppName}'
-
  logAnalyticsWorkspaceName: lawName
-
  logAnalyticsWorkspaceSku: 'PerGB2018'
-
  retentionInDays: 30
-
  location: location
-
  tags: tags
-
 customTags: {
   workloadType: 'management'
 }
@@ -475,41 +368,24 @@ var virtualNetworkId = empty(existingVirtualNetworkId)
  : existingVirtualNetworkId
 
 module storageAccountModule './modules/storage/main.bicep' = {
-
  name: take(replace(deploymentNameStructure, '{rtype}', 'storage'), 64)
-
  params: {
-
   resourceGroupName: replace(rgNamingStructure, '{rgName}', 'data')
-
  location: location
-
  storageAccountName: strgName
-
  peSubnetId: privateEndpointSubnetId
-
  storageContainerName: 'redcap'
-
  kind: 'StorageV2'
-
  storageAccountSku: 'Standard_LRS'
-
  virtualNetworkId: virtualNetworkId
-
  privateDnsZoneName: 'privatelink.blob.${az.environment().suffixes.storage}'
-
  existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
-
  tags: tags
-
 customTags: {
   workloadType: 'data'
 }
-
  deploymentNameStructure: deploymentNameStructure
-
  keyVaultSecretName: storageAccountKeySecretName
-
  keyVaultId: keyVaultModule.outputs.id
 
  }
@@ -517,45 +393,29 @@ customTags: {
 }
 
 module keyVaultModule './modules/kv/main.bicep' = {
-
  name: take(replace(deploymentNameStructure, '{rtype}', 'keyVault'), 64)
-
  params: {
-
 resourceGroupName: replace(rgNamingStructure, '{rgName}', 'management')
-
  keyVaultName: kvName
-
  location: location
-
  tags: tags
-
 customTags: {
   workloadType: 'management'
 }
 
  peSubnetId: privateEndpointSubnetId
-
  virtualNetworkId: virtualNetworkId
-
  existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
-
  roleAssignments: [
-
  {
 
  RoleDefinitionId: rolesModule.outputs.roles['Key Vault Administrator']
-
  objectId: identityObjectId
-
  }
-
  {
 
  RoleDefinitionId: rolesModule.outputs.roles['Key Vault Secrets User']
-
  objectId: uamiModule.outputs.principalId
-
  principtalType: 'ServicePrincipal'
 
  }
@@ -563,9 +423,7 @@ customTags: {
  ]
 
  privateDnsZoneName: 'privatelink.vaultcore.azure.net'
-
  secrets: secrets
-
  deploymentNameStructure: deploymentNameStructure
 
  }
@@ -573,31 +431,20 @@ customTags: {
 }
 
 module mySqlModule './modules/sql/main.bicep' = {
-
  name: take(replace(deploymentNameStructure, '{rtype}', 'mysql'), 64)
-
  params: {
-
 resourceGroupName: replace(rgNamingStructure, '{rgName}', 'data')
-
  flexibleSqlServerName: sqlName
-
  location: location
-
  tags: tags
 
 customTags: {
   workloadType: 'data'
 }
-
  skuName: mySqlSkuName
-
  SkuTier: mySqlSkuTier
-
  StorageSizeGB: mySqlStorageSizeGB
-
  StorageIops: mySqlStorageIops
-
  peSubnetId: empty(existingVirtualNetworkId)
 
  ? virtualNetworkModule.outputs.subnets.MySQLFlexSubnet.id
@@ -605,39 +452,26 @@ customTags: {
  : '${existingVirtualNetworkId}/subnets/${subnets.MySQLFlexSubnet.existingSubnetName}'
 
  privateDnsZoneName: 'privatelink.mysql.database.azure.com'
-
  existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
-
  sqlAdminUser: sqlAdmin
-
  sqlAdminPasword: sqlPassword
-
  mysqlVersion: '8.0.21'
 
  // TODO: Consider using workloadname + 'db'
 
  databaseName: 'redcapdb'
-
  highAvailability: mySqlHighAvailability
-
  availabilityZonesEnabled: availabilityZonesEnabled
-
  roles: rolesModule.outputs.roles
-
  uamiId: uamiModule.outputs.id
-
  uamiPrincipalId: uamiModule.outputs.principalId
-
  deploymentScriptName: dplscrName
 
  // Required charset and collation for REDCap
 
  database_charset: 'utf8'
-
  database_collation: 'utf8_general_ci'
-
  virtualNetworkId: virtualNetworkId
-
  deploymentNameStructure: deploymentNameStructure
 
  }
@@ -647,13 +481,9 @@ customTags: {
 resource webAppResourceGroup 'Microsoft.Resources/resourceGroups@2023-07-01' = {
 
  name: replace(rgNamingStructure, '{rgName}', 'web')
-
  location: location
-
  tags: union(tags, {
-
  workloadType: 'web'
-
  })
 
 }
@@ -755,6 +585,30 @@ module artifactStorageModule './modules/artifacts/main.bicep' = {
     monitoring
     keyVaultModule
   ]
+}
+
+resource emailResourceGroup 'Microsoft.Resources/resourceGroups@2023-07-01' = {
+  name: replace(rgNamingStructure, '{rgName}', 'email')
+  location: location
+  tags: union(tags, {
+    workloadType: 'email'
+  })
+}
+
+module emailModule './modules/email/main.bicep' = {
+  name: take(replace(deploymentNameStructure, '{rtype}', 'email'), 64)
+  scope: emailResourceGroup
+  params: {
+    communicationServiceName: communicationServiceName
+    emailServiceName: emailCommunicationServiceName
+    dataLocation: 'United States'
+    senderUsername: 'DoNotReply'
+    senderDisplayName: 'DoNotReply'
+    tags: union(tags, {
+      workloadType: 'email'
+      component: 'communication'
+    })
+  }
 }
 
 // // The web app URL
