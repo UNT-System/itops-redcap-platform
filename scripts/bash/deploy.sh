@@ -47,8 +47,8 @@ if [ -z "$APPSETTING_redcapAppZip" ]; then
   fi
 
   if [ -z "$APPSETTING_zipVersion" ]; then
-    echo "zipVersion is null or empty. Setting to latest" >> /home/site/log-$stamp.txt
-    export APPSETTING_zipVersion="latest"
+    echo "ERROR: Explicit REDCap version is required for REDCap Community acquisition." >> "/home/site/log-$stamp.txt"
+    exit 1
   fi
 
   wget --method=post -O "$redcapZipPath" -q --body-data="username=$APPSETTING_redcapCommunityUsername&password=$APPSETTING_redcapCommunityPassword&version=$APPSETTING_zipVersion&install=1" --header=Content-Type:application/x-www-form-urlencoded https://redcap.vumc.org/plugins/redcap_consortium/versions.php

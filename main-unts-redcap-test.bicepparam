@@ -28,6 +28,8 @@ param appServiceAllowedScmIpCidrs = ['129.120.67.2/32']
 param redcapZipUrl = ''
 // Required when redcapZipUrl references an immutable REDCap artifact.
 param redcapZipSha256 = ''
+// Explicit REDCap release identity used for deployment and recovery.
+param redcapVersion = '17.0.0'
 // -- OR --
 param redcapCommunityUsername = ''
 param redcapCommunityPassword = ''
