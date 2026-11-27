@@ -290,12 +290,16 @@ module rolesModule './modules/common/roles.bicep' = {
 }
 
 var storageAccountKeySecretName = 'storageKey'
+var azureCommApiKeySecretName = 'azureCommApiKey'
 
 // The secrets object is converted to an array using the items() function, which alphabetically sorts it
 
 var defaultSecretNames = map(items(secrets), s => s.key)
 
-var additionalSecretNames = [storageAccountKeySecretName]
+var additionalSecretNames = [
+  storageAccountKeySecretName
+  azureCommApiKeySecretName
+]
 
 var secretNames = concat(defaultSecretNames, additionalSecretNames)
 
@@ -617,7 +621,7 @@ module acsKeyVaultSecretModule './modules/kv/kvSecrets.bicep' = {
   params: {
     keyVaultName: kvName
     secrets: {
-      azureCommApiKey: emailModule.outputs.primaryKey
+      '${azureCommApiKeySecretName}': emailModule.outputs.primaryKey
     }
   }
   dependsOn: [
