@@ -712,9 +712,10 @@ allowedScmIpCidrs: appServiceAllowedScmIpCidrs
 
  deploymentNameStructure: deploymentNameStructure
 
- uamiId: uamiModule.outputs.id
+uamiId: uamiModule.outputs.id
+uamiClientId: uamiModule.outputs.clientId
 
- availabilityZonesEnabled: availabilityZonesEnabled
+availabilityZonesEnabled: availabilityZonesEnabled
 
  enablePrivateEndpoint: enableAppServicePrivateEndpoint
 

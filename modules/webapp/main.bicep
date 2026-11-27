@@ -41,6 +41,7 @@ param prerequisiteCommand string
 param existingPrivateDnsZonesResourceGroupId string = ''
 param timeZone string = 'UTC'
 param uamiId string
+param uamiClientId string
 // Disabling this check because this is not a secret; it's a reference to Key Vault
 #disable-next-line secure-secrets-in-params
 param dbPasswordSecretRef string
@@ -86,6 +87,7 @@ module appService 'webapp.bicep' = {
     smtpFromEmailAddress: smtpFromEmailAddress
     smtpPort: smtpPort
     uamiId: uamiId
+    uamiClientId: uamiClientId
     availabiltyZonesEnabled: availabilityZonesEnabled
     enablePrivateEndpoint: enablePrivateEndpoint
     timeZone: timeZone

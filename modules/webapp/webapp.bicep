@@ -56,6 +56,7 @@ param storageAccountContainerName string
 param minTlsVersion string = '1.2'
 
 param uamiId string
+param uamiClientId string
 
 resource appSrvcPlan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: appServicePlanName
@@ -184,6 +185,10 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
           // Ensure /home/site/ini/redcap.ini and /home/site/ini/extensions.ini gets processed
           name: 'PHP_INI_SCAN_DIR'
           value: '/usr/local/etc/php/conf.d:/home/site/ini'
+        }
+        {
+          name: 'AZURE_CLIENT_ID'
+          value: uamiClientId
         }
         {
           name: 'WEBSITE_TIME_ZONE'
