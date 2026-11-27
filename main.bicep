@@ -349,6 +349,23 @@ module nameModule 'modules/common/createValidAzResourceName.bicep' = [
 
 ]
 
+module artifactStorageNameModule 'modules/common/createValidAzResourceName.bicep' = {
+  name: take(replace(deploymentNameStructure, '{rtype}', 'nameGen-artifacts'), 64)
+  params: {
+    location: location
+    environment: environment
+    namingConvention: '{workloadName}-{subWorkloadName}-{env}-{rtype}-{loc}-{seq}'
+    resourceType: 'st'
+    sequence: sequence
+    workloadName: workloadName
+    subWorkloadName: 'artifacts'
+    addRandomChars: 4
+    additionalRandomInitializer: 'artifacts'
+  }
+}
+
+var artifactStorageName = artifactStorageNameModule.outputs.shortName
+
 module rolesModule './modules/common/roles.bicep' = {
 
  name: take(replace(deploymentNameStructure, '{rtype}', 'roles'), 64)
@@ -713,6 +730,30 @@ module uamiModule 'modules/uami/main.bicep' = {
  location: location
  uamiName: uamiName
  }
+}
+
+resource managementResourceGroup 'Microsoft.Resources/resourceGroups@2023-07-01' existing = {
+  name: replace(rgNamingStructure, '{rgName}', 'management')
+}
+
+module artifactStorageModule './modules/artifacts/main.bicep' = {
+  name: take(replace(deploymentNameStructure, '{rtype}', 'artifacts'), 64)
+  scope: managementResourceGroup
+  params: {
+    location: location
+    storageAccountName: artifactStorageName
+    containerName: 'redcap-releases'
+    readerPrincipalId: uamiModule.outputs.principalId
+    storageBlobDataReaderRoleId: rolesModule.outputs.roles['Storage Blob Data Reader']
+    tags: union(tags, {
+      workloadType: 'management'
+      component: 'artifacts'
+    })
+  }
+  dependsOn: [
+    monitoring
+    keyVaultModule
+  ]
 }
 
 // // The web app URL
