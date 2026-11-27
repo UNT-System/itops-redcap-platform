@@ -62,13 +62,62 @@ if [ -z "$APPSETTING_redcapAppZip" ]; then
   fi
 
 else
-  echo "Downloading REDCap zip file from storage" >> /home/site/log-$stamp.txt
+    echo "Downloading REDCap zip file from storage using managed identity" >> "/home/site/log-$stamp.txt"
 
-  if ! wget -O "$redcapZipPath" "$APPSETTING_redcapAppZip" >> "/home/site/log-$stamp.txt" 2>&1; then
-    echo "ERROR: Failed to download the configured REDCap ZIP artifact" | tee -a "/home/site/log-$stamp.txt"
+    if [ -z "${IDENTITY_ENDPOINT:-}" ]; then
+        echo "ERROR: App Service managed identity endpoint is unavailable." >> "/home/site/log-$stamp.txt"
+        exit 1
+    fi
+
+    if [ -z "${IDENTITY_HEADER:-}" ]; then
+        echo "ERROR: App Service managed identity header is unavailable." >> "/home/site/log-$stamp.txt"
+        exit 1
+    fi
+
+    if [ -z "${AZURE_CLIENT_ID:-}" ]; then
+        echo "ERROR: AZURE_CLIENT_ID is required for REDCap artifact retrieval." >> "/home/site/log-$stamp.txt"
+        exit 1
+    fi
+
+    tokenResponse="$(
+        curl --fail --silent --show-error \
+            -H "X-IDENTITY-HEADER: $IDENTITY_HEADER" \
+            "${IDENTITY_ENDPOINT}?resource=https%3A%2F%2Fstorage.azure.com%2F&api-version=2019-08-01&client_id=${AZURE_CLIENT_ID}"
+    )" || {
+        echo "ERROR: Failed to acquire Azure Storage access token using managed identity." >> "/home/site/log-$stamp.txt"
+        exit 1
+    }
+
+    accessToken="$(
+        printf '%s' "$tokenResponse" |
+            php -r '
+                $response = json_decode(stream_get_contents(STDIN), true);
+                if (!is_array($response) || empty($response["access_token"])) {
+                    exit(1);
+                }
+                echo $response["access_token"];
+            '
+    )" || {
+    unset tokenResponse
+    echo "ERROR: Managed identity token response did not contain an access token." >> "/home/site/log-$stamp.txt"
     exit 1
+    }
+
+    unset tokenResponse
+
+    if ! curl --fail --silent --show-error \
+        -H "Authorization: Bearer $accessToken" \
+        -H "x-ms-version: 2023-11-03" \
+        -o "$redcapZipPath" \
+        "$APPSETTING_redcapAppZip" \
+        >> "/home/site/log-$stamp.txt" 2>&1; then
+        unset accessToken
+        echo "ERROR: Failed to download the configured REDCap ZIP artifact." >> "/home/site/log-$stamp.txt"
+        exit 1
+      fi
+
+      unset accessToken
   fi
-fi
 
 if [ ! -s "$redcapZipPath" ]; then
   echo "ERROR: REDCap ZIP was not downloaded or is empty." >> "/home/site/log-$stamp.txt"
