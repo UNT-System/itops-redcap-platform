@@ -611,5 +611,19 @@ module emailModule './modules/email/main.bicep' = {
   }
 }
 
+module acsKeyVaultSecretModule './modules/kv/kvSecrets.bicep' = {
+  name: take(replace(deploymentNameStructure, '{rtype}', 'kv-acs-key'), 64)
+  scope: managementResourceGroup
+  params: {
+    keyVaultName: kvName
+    secrets: {
+      azureCommApiKey: emailModule.outputs.primaryKey
+    }
+  }
+  dependsOn: [
+    keyVaultModule
+  ]
+}
+
 // // The web app URL
 output webAppUrl string = webAppModule.outputs.webAppUrl
