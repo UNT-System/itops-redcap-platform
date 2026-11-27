@@ -60,3 +60,5 @@ output emailServiceId string = emailService.id
 output emailServiceName string = emailService.name
 output emailDomainId string = azureManagedDomain.id
 output senderUsername string = sender.name
+@secure()
+output primaryKey string = communicationService.listKeys().primaryKey
