@@ -17,9 +17,14 @@ param vnetAddressSpace = '10.240.10.0/24'
 // Keep the REDCap frontend private during commissioning. The only public rule is
 // the exact /32 already proven for SCM/Kudu; do not broaden it to an assumed UNT CIDR.
 param appServicePublicNetworkAccessEnabled = true
-param appServiceAllowedPublicIpCidrs = []
-param appServiceAllowedScmIpCidrs = ['129.120.67.2/32']
-
+// Temporary TEST-v2 commissioning access.
+// Replace with authoritative UNT administrative egress CIDRs in v3.
+param appServiceAllowedPublicIpCidrs = [
+  '129.120.67.2/32'
+]
+param appServiceAllowedScmIpCidrs = [
+  '129.120.67.2/32'
+]
 // TEST v2 uses the approved private release artifact. redcapZipUrl remains empty;
 // the template derives its URL from the artifact storage account and blob path.
 // deploy.ps1 derives the private Blob URL from this immutable release path. Supply
