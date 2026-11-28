@@ -526,7 +526,7 @@ allowedScmIpCidrs: appServiceAllowedScmIpCidrs
  redcapCommunityUsernameSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[1]
  redcapCommunityPasswordSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[0]
  redcapVersion: redcapVersion
-
+ azureCommApiKeySecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[5]
  storageAccountKeySecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[4]
  storageAccountContainerName: storageAccountModule.outputs.containerName
  storageAccountName: storageAccountModule.outputs.name

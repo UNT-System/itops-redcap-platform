@@ -53,6 +53,9 @@ param timeZone string = 'UTC'
 param storageAccountKeySecretRef string
 param storageAccountName string
 param storageAccountContainerName string
+// This is not a secret, it's a Key Vault reference
+#disable-next-line secure-secrets-in-params
+param azureCommApiKeySecretRef string
 param minTlsVersion string = '1.2'
 
 param uamiId string
@@ -151,6 +154,12 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
           value: smtpFromEmailAddress
         }
         // END SMTP
+        // Azure Communication Services
+        {
+          name: 'AzureCommApiKey'
+          value: azureCommApiKeySecretRef
+        }
+        // END Azure Communication Services
         {
           name: 'APPINSIGHTS_INSTRUMENTATIONKEY'
           value: appInsights_instrumentationKey

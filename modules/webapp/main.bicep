@@ -19,6 +19,10 @@ param smtpPort string = ''
 param smtpFromEmailAddress string = ''
 #disable-next-line secure-secrets-in-params
 param storageAccountKeySecretRef string
+
+#disable-next-line secure-secrets-in-params
+param azureCommApiKeySecretRef string
+
 param storageAccountName string
 param storageAccountContainerName string
 param appInsights_connectionString string
@@ -82,6 +86,7 @@ module appService 'webapp.bicep' = {
     prerequisiteCommand: prerequisiteCommand
     storageAccountContainerName: storageAccountContainerName
     storageAccountKeySecretRef: storageAccountKeySecretRef
+    azureCommApiKeySecretRef: azureCommApiKeySecretRef
     storageAccountName: storageAccountName
     smtpFQDN: smtpFQDN
     smtpFromEmailAddress: smtpFromEmailAddress
