@@ -92,7 +92,7 @@ function Set-RedcapAcsBootstrap {
         throw "ACS returned an invalid fromSenderDomain value."
     }
 
-    $communicationPath = "/subscriptions/$SubscriptionId/resourceGroups/$EmailResourceGroupName/providers/Microsoft.Communication/communicationServices/$CommunicationServiceName?api-version=2023-04-01"
+    $communicationPath = "/subscriptions/$SubscriptionId/resourceGroups/$EmailResourceGroupName/providers/Microsoft.Communication/communicationServices/${CommunicationServiceName}?api-version=2023-04-01"
     $endpointValue = ''
     for ($attempt = 1; $attempt -le 12 -and [string]::IsNullOrWhiteSpace($endpointValue); $attempt++) {
         $communicationService = Invoke-AzJsonRestMethod -Method GET -Path $communicationPath
