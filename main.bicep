@@ -49,6 +49,14 @@ param phpVersion string = '8.5'
 param redcapCommunityPassword string
 @description('The version of REDCap to download from the REDCap Community. This is not used when specifying a ZIP URL.')
 param redcapVersion string = ''
+@description('Path of the approved REDCap ZIP inside the private redcap-releases container. Used when redcapZipUrl is empty.')
+param redcapArtifactBlobPath string = ''
+@description('Whether App Service source control should run the REDCap build. deploy.ps1 disables this during private artifact staging and enables it for the final deployment pass.')
+param enableAppServiceSourceControl bool = true
+@description('Environment-appropriate REDCap administrator/contact display name.')
+param redcapContactName string = 'REDCap Administrator'
+@description('Environment-appropriate REDCap support/contact email address.')
+param redcapContactEmail string = ''
 @description('Github Repo URL where build scripts are downloaded from')
 param scmRepoUrl string = 'https://github.com/microsoft/azure-redcap-paas'
 @description('Github Repo Branch where build scripts are downloaded from')
@@ -282,6 +290,9 @@ var artifactStorageName = artifactStorageNameModule.outputs.shortName
 // the shared name generator, which does not currently model ACS resource types.
 var communicationServiceName = '${workloadName}-${environment}-acs-${sequenceFormatted}'
 var emailCommunicationServiceName = '${workloadName}-${environment}-email-${sequenceFormatted}'
+var resolvedRedcapZipUrl = empty(redcapZipUrl) && !empty(redcapArtifactBlobPath)
+  ? '${artifactStorageModule.outputs.blobEndpoint}redcap-releases/${redcapArtifactBlobPath}'
+  : redcapZipUrl
 
 module rolesModule './modules/common/roles.bicep' = {
 
@@ -517,7 +528,7 @@ allowedScmIpCidrs: appServiceAllowedScmIpCidrs
  existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
  privateDnsZoneName: 'privatelink.azurewebsites.net'
  virtualNetworkId: virtualNetworkId
- redcapZipUrl: redcapZipUrl
+ redcapZipUrl: resolvedRedcapZipUrl
  redcapZipSha256: redcapZipSha256
  dbHostName: mySqlModule.outputs.fqdn
  dbName: mySqlModule.outputs.databaseName
@@ -526,6 +537,9 @@ allowedScmIpCidrs: appServiceAllowedScmIpCidrs
  redcapCommunityUsernameSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[1]
  redcapCommunityPasswordSecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[0]
  redcapVersion: redcapVersion
+ redcapContactName: redcapContactName
+ redcapContactEmail: redcapContactEmail
+ enableSourceControlDeployment: enableAppServiceSourceControl
  azureCommApiKeySecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[5]
  storageAccountKeySecretRef: kvSecretReferencesModule.outputs.keyVaultRefs[4]
  storageAccountContainerName: storageAccountModule.outputs.containerName
@@ -579,7 +593,9 @@ module artifactStorageModule './modules/artifacts/main.bicep' = {
     storageAccountName: artifactStorageName
     containerName: 'redcap-releases'
     readerPrincipalId: uamiModule.outputs.principalId
+    publisherPrincipalId: identityObjectId
     storageBlobDataReaderRoleId: rolesModule.outputs.roles['Storage Blob Data Reader']
+    storageBlobDataContributorRoleId: rolesModule.outputs.roles['Storage Blob Data Contributor']
     tags: union(tags, {
       workloadType: 'management'
       component: 'artifacts'
@@ -629,5 +645,19 @@ module acsKeyVaultSecretModule './modules/kv/kvSecrets.bicep' = {
   ]
 }
 
-// // The web app URL
+// Values consumed by deploy.ps1 for post-provision ACS bootstrap and private artifact staging.
 output webAppUrl string = webAppModule.outputs.webAppUrl
+output webAppName string = webAppName
+output webAppResourceGroupName string = webAppResourceGroup.name
+output communicationServiceName string = emailModule.outputs.communicationServiceName
+output emailServiceName string = emailModule.outputs.emailServiceName
+output emailResourceGroupName string = emailResourceGroup.name
+output senderUsername string = emailModule.outputs.senderUsername
+output redcapContactName string = redcapContactName
+output redcapContactEmail string = redcapContactEmail
+output artifactStorageAccountName string = artifactStorageModule.outputs.storageAccountName
+output artifactContainerName string = artifactStorageModule.outputs.containerName
+output redcapArtifactBlobPath string = redcapArtifactBlobPath
+output redcapArtifactBlobUrl string = empty(redcapArtifactBlobPath)
+  ? ''
+  : '${artifactStorageModule.outputs.blobEndpoint}${artifactStorageModule.outputs.containerName}/${redcapArtifactBlobPath}'

@@ -11,8 +11,14 @@ param containerName string = 'redcap-releases'
 @description('Principal ID of the managed identity granted read-only access to REDCap release artifacts.')
 param readerPrincipalId string
 
+@description('Principal ID permitted to publish approved REDCap release artifacts.')
+param publisherPrincipalId string
+
 @description('Storage Blob Data Reader role definition resource ID.')
 param storageBlobDataReaderRoleId string
+
+@description('Storage Blob Data Contributor role definition resource ID.')
+param storageBlobDataContributorRoleId string
 
 param tags object
 
@@ -69,6 +75,15 @@ resource artifactReaderRoleAssignment 'Microsoft.Authorization/roleAssignments@2
     roleDefinitionId: storageBlobDataReaderRoleId
     principalId: readerPrincipalId
     principalType: 'ServicePrincipal'
+  }
+}
+
+resource artifactPublisherRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(releaseContainer.id, publisherPrincipalId, storageBlobDataContributorRoleId)
+  scope: releaseContainer
+  properties: {
+    roleDefinitionId: storageBlobDataContributorRoleId
+    principalId: publisherPrincipalId
   }
 }
 

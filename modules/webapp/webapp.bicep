@@ -32,6 +32,9 @@ param redcapCommunityUsernameSecretRef string
 #disable-next-line secure-secrets-in-params
 param redcapCommunityPasswordSecretRef string
 param redcapVersion string = ''
+param redcapContactName string
+param redcapContactEmail string
+param enableSourceControlDeployment bool = true
 param scmRepoUrl string
 param scmRepoBranch string
 param prerequisiteCommand string
@@ -159,7 +162,24 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
           name: 'AzureCommApiKey'
           value: azureCommApiKeySecretRef
         }
+        {
+          name: 'AzureCommApiEndpoint'
+          value: ''
+        }
+        {
+          name: 'AzureCommFromEmail'
+          value: ''
+        }
         // END Azure Communication Services
+        // REDCap environment contact settings
+        {
+          name: 'RedcapContactName'
+          value: redcapContactName
+        }
+        {
+          name: 'RedcapContactEmail'
+          value: redcapContactEmail
+        }
         {
           name: 'APPINSIGHTS_INSTRUMENTATIONKEY'
           value: appInsights_instrumentationKey
@@ -247,7 +267,7 @@ resource basicScmCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPoli
   }
 }
 
-resource sourcecontrol 'Microsoft.Web/sites/sourcecontrols@2023-12-01' = {
+resource sourcecontrol 'Microsoft.Web/sites/sourcecontrols@2023-12-01' = if (enableSourceControlDeployment) {
   parent: webApp
   name: 'web'
   properties: {

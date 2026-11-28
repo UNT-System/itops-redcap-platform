@@ -37,6 +37,9 @@ param scmRepoBranch string
 param redcapZipUrl string
 param redcapZipSha256 string = ''
 param redcapVersion string = ''
+param redcapContactName string
+param redcapContactEmail string
+param enableSourceControlDeployment bool = true
 #disable-next-line secure-secrets-in-params
 param redcapCommunityUsernameSecretRef string
 #disable-next-line secure-secrets-in-params
@@ -81,6 +84,9 @@ module appService 'webapp.bicep' = {
     redcapCommunityUsernameSecretRef: redcapCommunityUsernameSecretRef
     redcapCommunityPasswordSecretRef: redcapCommunityPasswordSecretRef
     redcapVersion: redcapVersion
+    redcapContactName: redcapContactName
+    redcapContactEmail: redcapContactEmail
+    enableSourceControlDeployment: enableSourceControlDeployment
     scmRepoUrl: scmRepoUrl
     scmRepoBranch: scmRepoBranch
     prerequisiteCommand: prerequisiteCommand

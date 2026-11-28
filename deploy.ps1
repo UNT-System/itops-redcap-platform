@@ -3,7 +3,6 @@
 #Requires -Modules "Az"
 #Requires -PSEdition Core
 
-# Use these parameters to customize the deployment instead of modifying the default parameter values
 [CmdletBinding()]
 Param(
     [Parameter(Position = 1)]
@@ -19,34 +18,128 @@ Param(
     [securestring]$SqlPassword,
 
     [Parameter()]
-    [switch]$GenerateSqlPassword
+    [switch]$GenerateSqlPassword,
+
+    [Parameter()]
+    [string]$RedcapArtifactPath,
+
+    [Parameter()]
+    [switch]$UseExistingRedcapArtifact
 )
 
-# Define common parameters for the New-AzDeployment cmdlet
-[hashtable]$CmdLetParameters = @{
-    Location     = $Location
-    TemplateFile = './main.bicep'
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Get-ParameterValue {
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$ParameterFileContents,
+
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    $parameter = $ParameterFileContents.parameters.PSObject.Properties[$Name]
+    if ($null -eq $parameter) {
+        return $null
+    }
+
+    return $parameter.Value.value
 }
 
-# Convert the .bicepparam file to JSON to read values that will be used to construct the deployment name
+function Set-ParameterValue {
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$ParameterFileContents,
+
+        [Parameter(Mandatory)]
+        [string]$Name,
+
+        [Parameter(Mandatory)]
+        [AllowNull()]
+        [object]$Value
+    )
+
+    $ParameterFileContents.parameters | Add-Member -MemberType NoteProperty -Name $Name -Value ([pscustomobject]@{ value = $Value }) -Force
+}
+
+function Write-DeploymentParameterFile {
+    param(
+        [Parameter(Mandatory)]
+        [pscustomobject]$ParameterFileContents,
+
+        [Parameter(Mandatory)]
+        [bool]$EnableSourceControl,
+
+        [Parameter(Mandatory)]
+        [string]$Path
+    )
+
+    Set-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'enableAppServiceSourceControl' -Value $EnableSourceControl
+    $ParameterFileContents | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $Path -Encoding utf8NoBOM
+}
+
+function Invoke-RedcapDeployment {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Name,
+
+        [Parameter(Mandatory)]
+        [string]$ParameterFile,
+
+        [Parameter(Mandatory)]
+        [securestring]$DatabasePassword
+    )
+
+    $parameters = @{
+        Name                  = $Name
+        Location              = $Location
+        TemplateFile          = './main.bicep'
+        TemplateParameterFile = $ParameterFile
+        sqlPassword           = $DatabasePassword
+    }
+
+    $result = New-AzDeployment @parameters
+    if ($result.ProvisioningState -ne 'Succeeded') {
+        $result
+        throw "Azure deployment '$Name' did not succeed."
+    }
+
+    return $result
+}
+
+function Get-DeploymentOutputValue {
+    param(
+        [Parameter(Mandatory)]
+        [object]$DeploymentResult,
+
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    $output = $DeploymentResult.Outputs[$Name]
+    if ($null -eq $output -or $null -eq $output.Value) {
+        throw "Deployment output '$Name' was not returned."
+    }
+
+    return [string]$output.Value
+}
+
+# Convert the .bicepparam file to JSON so it can be validated and safely adjusted for staged deployment.
 $ParameterBaseName = [System.IO.Path]::GetFileNameWithoutExtension($TemplateParameterFile)
-$JsonParamFile = Join-Path $env:TEMP "$ParameterBaseName.json"
-Write-Verbose $JsonParamFile
-az bicep build-params --file $TemplateParameterFile --outfile $JsonParamFile
+$CompiledParameterFile = Join-Path $env:TEMP "$ParameterBaseName.json"
+az bicep build-params --file $TemplateParameterFile --outfile $CompiledParameterFile
 if ($LASTEXITCODE -ne 0) {
     throw "Bicep parameter compilation failed with exit code $LASTEXITCODE."
 }
 
-<# HACK: 2023-09-14: At this time, .bicepparam cannot be combined with inline parameters,
-which is needed to supply a new random database password. So we're using the JSON file here too. #>
-$CmdLetParameters.Add('TemplateParameterFile', $JsonParamFile)
+$ParameterFileContents = Get-Content -LiteralPath $CompiledParameterFile -Raw | ConvertFrom-Json -Depth 100
+[string]$WorkloadName = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'workloadName'
+[string]$Environment = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'environment'
+[string]$ExpectedArtifactSha256 = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'redcapZipSha256'
+[string]$ArtifactBlobPath = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'redcapArtifactBlobPath'
+[string]$ConfiguredArtifactUrl = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'redcapZipUrl'
 
-# Read the values from the parameters file, to use when generating the $DeploymentName value
-$ParameterFileContents = (Get-Content $JsonParamFile | ConvertFrom-Json)
-[string]$WorkloadName = $ParameterFileContents.parameters.workloadName.value
-[string]$Environment = $ParameterFileContents.parameters.environment.value
-
-# Validate MySQL credential behavior before changing Azure context.
 if ($SqlPassword -and $GenerateSqlPassword) {
     throw "Specify either -SqlPassword or -GenerateSqlPassword, not both."
 }
@@ -59,29 +152,49 @@ if (-not $SqlPassword -and -not $GenerateSqlPassword) {
     throw "A MySQL administrator password is required. Supply -SqlPassword or, for a new TEST deployment only, specify -GenerateSqlPassword."
 }
 
-# Generate a unique name for the deployment.
-[string]$DeploymentName = "$WorkloadName-$Environment-$(Get-Date -Format 'yyyyMMddTHHmmssZ' -AsUTC)"
-$CmdLetParameters.Add('Name', $DeploymentName)
+if ($RedcapArtifactPath -and $UseExistingRedcapArtifact) {
+    throw "Specify either -RedcapArtifactPath or -UseExistingRedcapArtifact, not both."
+}
 
-# Determine if a cloud context switch is required.
+$usesPrivateArtifactPath = [string]::IsNullOrWhiteSpace($ConfiguredArtifactUrl) -and -not [string]::IsNullOrWhiteSpace($ArtifactBlobPath)
+if ($usesPrivateArtifactPath -and -not $RedcapArtifactPath -and -not $UseExistingRedcapArtifact) {
+    throw "The parameter file selects a private REDCap artifact. Supply -RedcapArtifactPath to stage it, or -UseExistingRedcapArtifact after independently verifying that the approved blob already exists."
+}
+
+if ($RedcapArtifactPath) {
+    if (-not (Test-Path -LiteralPath $RedcapArtifactPath -PathType Leaf)) {
+        throw "REDCap artifact '$RedcapArtifactPath' does not exist."
+    }
+
+    if ([string]::IsNullOrWhiteSpace($ArtifactBlobPath)) {
+        throw "redcapArtifactBlobPath must be set when -RedcapArtifactPath is used."
+    }
+
+    if ([string]::IsNullOrWhiteSpace($ExpectedArtifactSha256)) {
+        throw "redcapZipSha256 must be set when -RedcapArtifactPath is used."
+    }
+
+    $actualArtifactSha256 = (Get-FileHash -LiteralPath $RedcapArtifactPath -Algorithm SHA256).Hash
+    if ($actualArtifactSha256 -ne $ExpectedArtifactSha256.ToUpperInvariant()) {
+        throw "The local REDCap artifact SHA-256 does not match redcapZipSha256."
+    }
+}
+
 $AzContext = Get-AzContext
-
 if (-not $AzContext) {
     throw "No Azure PowerShell context is available. Authenticate with Connect-AzAccount first."
 }
 
-if ($SubscriptionId -ne $AzContext.Subscription.Id) {
+if ([string]::IsNullOrWhiteSpace($SubscriptionId)) {
+    $SubscriptionId = $AzContext.Subscription.Id
+}
+elseif ($SubscriptionId -ne $AzContext.Subscription.Id) {
     Write-Verbose "Current subscription: '$($AzContext.Subscription.Id)'. Switching subscription."
     Select-AzSubscription -SubscriptionId $SubscriptionId -ErrorAction Stop | Out-Null
 }
-else {
-    Write-Verbose "Current Subscription: '$($AzContext.Subscription.Name)'. No switch needed."
-}
 
-# Generate a new MySQL administrator password only when explicitly requested for TEST.
 if ($GenerateSqlPassword) {
-    Import-Module .\scripts\PowerShell\Generate-Password.psm1
-
+    Import-Module ./scripts/PowerShell/Generate-Password.psm1 -Force
     try {
         $SqlPassword = New-RandomPassword 25
     }
@@ -90,17 +203,58 @@ if ($GenerateSqlPassword) {
     }
 }
 
-$CmdLetParameters.Add('sqlPassword', $SqlPassword)
+$DeploymentTimestamp = Get-Date -Format 'yyyyMMddTHHmmssZ' -AsUTC
+$FinalParameterFile = Join-Path $env:TEMP "$ParameterBaseName-final-$DeploymentTimestamp.json"
+$DeploymentResult = $null
 
-# Execute the deployment
-$DeploymentResult = New-AzDeployment @CmdLetParameters
+if ($RedcapArtifactPath) {
+    $InfrastructureParameterFile = Join-Path $env:TEMP "$ParameterBaseName-infrastructure-$DeploymentTimestamp.json"
+    Write-DeploymentParameterFile -ParameterFileContents $ParameterFileContents -EnableSourceControl $false -Path $InfrastructureParameterFile
 
-# Evaluate the deployment results
-if ($DeploymentResult.ProvisioningState -eq 'Succeeded') {
-    Write-Host "Deployment succeeded."
+    Write-Host "Deploying TEST-v2 infrastructure without App Service source control so the approved private artifact can be staged."
+    $InfrastructureResult = Invoke-RedcapDeployment -Name "$WorkloadName-$Environment-$DeploymentTimestamp-infra" -ParameterFile $InfrastructureParameterFile -DatabasePassword $SqlPassword
 
-    $DeploymentResult.Outputs | Format-Table -Property Key, @{Name = 'Value'; Expression = { $_.Value.Value } }
+    $artifactStorageAccountName = Get-DeploymentOutputValue -DeploymentResult $InfrastructureResult -Name 'artifactStorageAccountName'
+    $artifactContainerName = Get-DeploymentOutputValue -DeploymentResult $InfrastructureResult -Name 'artifactContainerName'
+    $storageContext = New-AzStorageContext -StorageAccountName $artifactStorageAccountName -UseConnectedAccount
+
+    $uploaded = $false
+    for ($attempt = 1; $attempt -le 12 -and -not $uploaded; $attempt++) {
+        try {
+            Set-AzStorageBlobContent -Context $storageContext -Container $artifactContainerName -File $RedcapArtifactPath -Blob $ArtifactBlobPath -Force -ErrorAction Stop | Out-Null
+            $uploaded = $true
+        }
+        catch {
+            if ($attempt -eq 12) {
+                throw
+            }
+
+            Write-Verbose "Artifact upload attempt $attempt failed while role assignment propagates. Retrying in 10 seconds."
+            Start-Sleep -Seconds 10
+        }
+    }
+
+    Write-Host "Approved REDCap artifact staged at $artifactContainerName/$ArtifactBlobPath."
 }
-else {
-    $DeploymentResult
-}
+
+Write-DeploymentParameterFile -ParameterFileContents $ParameterFileContents -EnableSourceControl $true -Path $FinalParameterFile
+$DeploymentResult = Invoke-RedcapDeployment -Name "$WorkloadName-$Environment-$DeploymentTimestamp-final" -ParameterFile $FinalParameterFile -DatabasePassword $SqlPassword
+
+Import-Module ./scripts/PowerShell/Set-RedcapAcsBootstrap.psm1 -Force
+$acsBootstrap = Set-RedcapAcsBootstrap `
+    -SubscriptionId $SubscriptionId `
+    -EmailResourceGroupName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'emailResourceGroupName') `
+    -EmailServiceName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'emailServiceName') `
+    -CommunicationServiceName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'communicationServiceName') `
+    -SenderUsername (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'senderUsername') `
+    -WebAppResourceGroupName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'webAppResourceGroupName') `
+    -WebAppName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'webAppName') `
+    -RedcapContactName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'redcapContactName') `
+    -RedcapContactEmail (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'redcapContactEmail')
+
+Write-Host "Deployment and REDCap ACS bootstrap succeeded."
+Write-Host "ACS endpoint: $($acsBootstrap.ApiEndpoint)"
+Write-Host "ACS From address: $($acsBootstrap.FromEmail)"
+Write-Host "REDCap artifact URL: $(Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'redcapArtifactBlobUrl')"
+Write-Host "Entra reconciliation host: $(Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'webAppUrl')"
+$DeploymentResult.Outputs | Format-Table -Property Key, @{Name = 'Value'; Expression = { $_.Value.Value } }

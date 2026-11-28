@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 # Copyright (c) Microsoft Corporation
 # All rights reserved.
@@ -14,7 +15,7 @@ echo "Hello from postbuild.sh"
 #
 ####################################################################################
 
-curl -sS https://$WEBSITE_HOSTNAME/install.php?auto=1
+curl --fail --silent --show-error "https://${WEBSITE_HOSTNAME}/install.php?auto=1"
 
 echo -e "\nFinished running install.php"
 
