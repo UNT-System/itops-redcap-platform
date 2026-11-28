@@ -17,6 +17,7 @@ param vnetAddressSpace = '10.0.0.0/24'
 // 2. Specify a REDCap community username and password to download the zip file from the REDCap community.
 //    Do not specify a URL if you are using this option. The deployment script will download the zip file from the REDCap community.
 param redcapZipUrl = '<Valid Redcap Zip URL>'
+param redcapArtifactBlobPath = ''
 // -- OR --
 param redcapCommunityUsername = '<Valid REDCap Community Username>'
 param redcapCommunityPassword = '<Valid REDCap Community Password>'
@@ -27,6 +28,10 @@ param redcapCommunityPassword = '<Valid REDCap Community Password>'
 // If not specified, the deployment will use the Microsoft-maintained Azure REDCap PaaS repository.
 param scmRepoUrl = 'https://github.com/Microsoft/azure-redcap-paas'
 param scmRepoBranch = 'main'
+param enableAppServiceSourceControl = true
+
+param redcapContactName = 'REDCap Administrator'
+param redcapContactEmail = '<Specify the REDCap support email address>'
 
 // Specify the values for the SMTP host REDCap will use to send emails.
 // These values may be left blank if you will not use SMTP for email notifications.

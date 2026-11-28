@@ -38,6 +38,9 @@ param redcapCommunityPassword = ''
 param scmRepoUrl = 'https://github.com/UNT-System/itops-redcap-platform'
 param scmRepoBranch = 'feature/unts-dev-baseline'
 
+param redcapContactName = 'UNT System REDCap DEV Administrator'
+param redcapContactEmail = 'redcap@untsystem.edu'
+
 // Specify the values for the SMTP host REDCap will use to send emails.
 // These values may be left blank if you will not use SMTP for email notifications.
 param smtpFQDN = ''
