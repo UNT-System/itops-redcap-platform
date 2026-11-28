@@ -134,6 +134,15 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $ParameterFileContents = Get-Content -LiteralPath $CompiledParameterFile -Raw | ConvertFrom-Json -Depth 100
+
+if ([string]::IsNullOrWhiteSpace($Location)) {
+    $Location = [string](Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'location')
+}
+
+if ([string]::IsNullOrWhiteSpace($Location)) {
+    throw "Deployment location must be supplied with -Location or defined in the Bicep parameter file."
+}
+
 [string]$WorkloadName = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'workloadName'
 [string]$Environment = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'environment'
 [string]$ExpectedArtifactSha256 = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'redcapZipSha256'
