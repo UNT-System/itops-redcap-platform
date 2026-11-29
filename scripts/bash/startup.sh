@@ -7,7 +7,7 @@ echo "Custom container startup"
 # Install required packages in container
 ####################################################################################
 
-apt-get update -qq && apt-get install cron sendmail -yqq
+apt-get update -qq && apt-get install cron sendmail unzip -yqq
 
 ####################################################################################
 # Configure REDCap cronjob to run every minute
