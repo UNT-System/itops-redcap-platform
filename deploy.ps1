@@ -249,6 +249,29 @@ if ($RedcapArtifactPath) {
 Write-DeploymentParameterFile -ParameterFileContents $ParameterFileContents -EnableSourceControl $true -Path $FinalParameterFile
 $DeploymentResult = Invoke-RedcapDeployment -Name "$WorkloadName-$Environment-$DeploymentTimestamp-final" -ParameterFile $FinalParameterFile -DatabasePassword $SqlPassword
 
+$WebAppResourceGroupName = Get-DeploymentOutputValue `
+    -DeploymentResult $DeploymentResult `
+    -Name 'webAppResourceGroupName'
+
+$WebAppName = Get-DeploymentOutputValue `
+    -DeploymentResult $DeploymentResult `
+    -Name 'webAppName'
+
+Write-Host "Requesting App Service manual source synchronization for '$WebAppName'."
+
+az webapp deployment source sync `
+    --resource-group $WebAppResourceGroupName `
+    --name $WebAppName `
+    --subscription $SubscriptionId `
+    --only-show-errors `
+    --output none
+
+if ($LASTEXITCODE -ne 0) {
+    throw "App Service source synchronization failed with exit code $LASTEXITCODE."
+}
+
+Write-Host "App Service source synchronization request accepted."
+
 Import-Module ./scripts/PowerShell/Set-RedcapAcsBootstrap.psm1 -Force
 $acsBootstrap = Set-RedcapAcsBootstrap `
     -SubscriptionId $SubscriptionId `
@@ -256,8 +279,8 @@ $acsBootstrap = Set-RedcapAcsBootstrap `
     -EmailServiceName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'emailServiceName') `
     -CommunicationServiceName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'communicationServiceName') `
     -SenderUsername (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'senderUsername') `
-    -WebAppResourceGroupName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'webAppResourceGroupName') `
-    -WebAppName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'webAppName') `
+    -WebAppResourceGroupName $WebAppResourceGroupName `
+    -WebAppName $WebAppName `
     -RedcapContactName (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'redcapContactName') `
     -RedcapContactEmail (Get-DeploymentOutputValue -DeploymentResult $DeploymentResult -Name 'redcapContactEmail')
 
