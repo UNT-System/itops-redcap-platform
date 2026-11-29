@@ -14,8 +14,14 @@ apt-get update -qq && apt-get install cron sendmail unzip -yqq
 # has not yet been materialized.
 ####################################################################################
 
-if [ ! -f /home/site/wwwroot/database.php ]; then
-    echo "REDCap application content is absent; installing in the App Service runtime container."
+database_php='/home/site/wwwroot/database.php'
+
+if [ ! -f "$database_php" ] ||
+   ! grep -Fq "getenv('DBHostName')" "$database_php" ||
+   ! grep -Fq "getenv('DBName')" "$database_php" ||
+   ! grep -Fq "getenv('DBUserName')" "$database_php" ||
+   ! grep -Fq "getenv('DBPassword')" "$database_php"; then
+    echo "REDCap application content is absent or incomplete; installing in the App Service runtime container."
     bash /home/site/repository/scripts/bash/deploy.sh
 fi
 

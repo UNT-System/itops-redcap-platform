@@ -14,6 +14,10 @@ set -eo pipefail
 
 stamp=$(date +%Y-%m-%d-%H-%M)
 
+deploy_log="/home/site/log-$stamp.txt"
+
+trap 'rc=$?; echo "ERROR: deploy.sh failed near line $LINENO with exit code $rc" | tee -a "${deploy_log:-/home/site/log-deploy-unknown.txt}"; exit "$rc"' ERR
+
 ####################################################################################
 #
 # Create directory for REDCap PHP configuration
@@ -185,7 +189,29 @@ sed -i "s|password[[:space:]]*= '';|password = getenv('DBPassword');|" database.
 sed -i "s|db_ssl_ca[[:space:]]*= '';|db_ssl_ca = getenv('DBSslCa');|" database.php
 
 sed -i "s/db_ssl_verify_server_cert = false;/db_ssl_verify_server_cert = true;/" database.php
-sed -i "s/$salt = '';/$salt = '$(echo $RANDOM | md5sum | head -c 20; echo;)';/" database.php
+salt_value="$(printf '%s' "$RANDOM-$(date +%s%N)" | sha256sum | head -c 32)"
+
+sed -i "s|\$salt = '';|\$salt = '$salt_value';|" database.php
+
+unset salt_value
+
+if ! grep -Fq "getenv('DBHostName')" database.php ||
+   ! grep -Fq "getenv('DBName')" database.php ||
+   ! grep -Fq "getenv('DBUserName')" database.php ||
+   ! grep -Fq "getenv('DBPassword')" database.php ||
+   ! grep -Fq "getenv('DBSslCa')" database.php; then
+    echo "ERROR: database.php environment-variable configuration validation failed." |
+        tee -a "$deploy_log"
+    exit 1
+fi
+
+if grep -Fq '$salt = '\'\'';' database.php; then
+    echo "ERROR: database.php salt configuration validation failed." |
+        tee -a "$deploy_log"
+    exit 1
+fi
+
+echo "database.php environment-variable configuration validated." >> "$deploy_log"
 
 ####################################################################################
 #
