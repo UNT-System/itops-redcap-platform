@@ -62,7 +62,7 @@ param scmRepoUrl string = 'https://github.com/microsoft/azure-redcap-paas'
 @description('Github Repo Branch where build scripts are downloaded from')
 param scmRepoBranch string = 'main'
 @description('The command before build to be run on the web app with an elevated privilege. This is used to install the required packages for REDCap operation.')
-param prerequisiteCommand string = '/home/startup.sh'
+param prerequisiteCommand string = 'bash /home/site/repository/scripts/bash/startup.sh'
 
 param deploymentTime string = utcNow()
 

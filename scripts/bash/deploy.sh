@@ -220,11 +220,3 @@ echo "session.cookie_secure = On" >> /home/site/ini/redcap.ini
 
 mkdir -p /home/site/deployments/tools/PostDeploymentActions
 cp /home/site/repository/scripts/bash/postbuild.sh /home/site/deployments/tools/PostDeploymentActions/postbuild.sh
-
-####################################################################################
-#
-# Copy startup.sh /home for a custom startup
-#
-####################################################################################
-
-cp /home/site/repository/scripts/bash/startup.sh /home/startup.sh

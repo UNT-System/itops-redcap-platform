@@ -10,6 +10,16 @@ echo "Custom container startup"
 apt-get update -qq && apt-get install cron sendmail unzip -yqq
 
 ####################################################################################
+# Install REDCap in the App Service runtime container when application content
+# has not yet been materialized.
+####################################################################################
+
+if [ ! -f /home/site/wwwroot/database.php ]; then
+    echo "REDCap application content is absent; installing in the App Service runtime container."
+    bash /home/site/repository/scripts/bash/deploy.sh
+fi
+
+####################################################################################
 # Configure REDCap cronjob to run every minute
 ####################################################################################
 
@@ -30,4 +40,7 @@ if [ -f /home/site/repository/scripts/bash/install.sh ] && [ -f /home/site/wwwro
 fi
 
 service cron start
-(crontab -l 2>/dev/null; echo "* * * * * /usr/local/bin/php /home/site/wwwroot/cron.php > /dev/null") | crontab
+(
+    crontab -l 2>/dev/null || true
+    echo "* * * * * /usr/local/bin/php /home/site/wwwroot/cron.php > /dev/null"
+) | sort -u | crontab -
