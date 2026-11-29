@@ -5,7 +5,7 @@ param location = 'southcentralus'
 param environment = 'test'
 param workloadName = 'redcap'
 param namingConvention = '{workloadName}-{env}-{rtype}-{loc}-{seq}'
-param sequence = 1
+param sequence = 2
 
 // Match the PHP runtime validated for the REDCap platform.
 param phpVersion = '8.5'
