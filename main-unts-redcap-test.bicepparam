@@ -43,7 +43,7 @@ param redcapCommunityPassword = ''
 // However, you should consider forking that repository and referencing your fork.
 // If not specified, the deployment will use the Microsoft-maintained Azure REDCap PaaS repository.
 param scmRepoUrl = 'https://github.com/UNT-System/itops-redcap-platform'
-param scmRepoBranch = 'feature/unts-test-v2'
+param scmRepoBranch = 'feature/unts-test-v3-redcap-17.5'
 param enableAppServiceSourceControl = true
 
 // Environment-aware REDCap Control Center contact values. The service mailbox is
