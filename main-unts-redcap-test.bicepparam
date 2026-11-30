@@ -30,10 +30,12 @@ param appServiceAllowedScmIpCidrs = [
 // deploy.ps1 derives the private Blob URL from this immutable release path. Supply
 // -RedcapArtifactPath when deploying so it can verify and stage the approved ZIP.
 param redcapZipUrl = ''
-param redcapArtifactBlobPath = '17.5.0/redcap17.5.0.zip'
-// Expected SHA-256 for the approved REDCap 17.5.0 release artifact.
-param redcapZipSha256 = '9EF520D967BC8BD77B7D0095039997DA0F243C75B577C6AA4E226D314833A811'
-param redcapVersion = '17.5.0'
+param redcapArtifactBlobPath = '17.5.11/redcap17.5.11.zip'
+
+// Expected SHA-256 for the approved REDCap 17.5.11 release artifact.
+param redcapZipSha256 = 'A4E487A6700750BF90138DBCAB6A87B97BC93C71382F31F1D6132ACBDE086D54'
+
+param redcapVersion = '17.5.11'
 // -- OR --
 param redcapCommunityUsername = ''
 param redcapCommunityPassword = ''
