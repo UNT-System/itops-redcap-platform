@@ -154,6 +154,7 @@ fi
 
 echo "Unzipping redcap.zip" >> /home/site/log-$stamp.txt
 
+rm -f /home/site/.redcap-runtime-ready
 rm -rf /home/site/wwwroot/*
 unzip -oq "$redcapZipPath" -d /tmp/wwwroot
 
@@ -213,6 +214,7 @@ fi
 
 echo "database.php environment-variable configuration validated." >> "$deploy_log"
 
+
 ####################################################################################
 #
 # Configure REDCap recommended settings
@@ -246,3 +248,24 @@ echo "session.cookie_secure = On" >> /home/site/ini/redcap.ini
 
 mkdir -p /home/site/deployments/tools/PostDeploymentActions
 cp /home/site/repository/scripts/bash/postbuild.sh /home/site/deployments/tools/PostDeploymentActions/postbuild.sh
+
+runtime_ready_marker='/home/site/.redcap-runtime-ready'
+
+if [ -z "${APPSETTING_zipVersion:-}" ] ||
+   [ -z "${APPSETTING_redcapAppZipSha256:-}" ]; then
+    echo "ERROR: Cannot mark REDCap runtime ready without version and SHA-256." |
+        tee -a "$deploy_log"
+    exit 1
+fi
+
+{
+    printf 'version=%s\n' "$APPSETTING_zipVersion"
+    printf 'sha256=%s\n' "$APPSETTING_redcapAppZipSha256"
+    printf 'completed=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > "${runtime_ready_marker}.tmp"
+
+mv -f \
+    "${runtime_ready_marker}.tmp" \
+    "$runtime_ready_marker"
+
+echo "REDCap runtime readiness marker created." >> "$deploy_log"

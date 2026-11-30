@@ -15,15 +15,18 @@ apt-get update -qq && apt-get install cron sendmail unzip -yqq
 ####################################################################################
 
 database_php='/home/site/wwwroot/database.php'
+runtime_ready_marker='/home/site/.redcap-runtime-ready'
 
 if [ ! -f "$database_php" ] ||
    ! grep -Fq "getenv('DBHostName')" "$database_php" ||
    ! grep -Fq "getenv('DBName')" "$database_php" ||
    ! grep -Fq "getenv('DBUserName')" "$database_php" ||
-   ! grep -Fq "getenv('DBPassword')" "$database_php"; then
+   ! grep -Fq "getenv('DBPassword')" "$database_php" ||
+   [ ! -f "$runtime_ready_marker" ]; then
     echo "REDCap application content is absent or incomplete; installing in the App Service runtime container."
     bash /home/site/repository/scripts/bash/deploy.sh
 fi
+
 
 ####################################################################################
 # Configure REDCap cronjob to run every minute

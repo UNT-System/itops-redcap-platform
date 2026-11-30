@@ -123,6 +123,126 @@ function Get-DeploymentOutputValue {
     }
 
     return [string]$output.Value
+
+}
+function Wait-RedcapRuntimeReady {
+    param(
+        [Parameter(Mandatory)]
+        [string]$SubscriptionId,
+
+        [Parameter(Mandatory)]
+        [string]$ResourceGroupName,
+
+        [Parameter(Mandatory)]
+        [string]$WebAppName,
+
+        [Parameter(Mandatory)]
+        [string]$ExpectedVersion,
+
+        [Parameter(Mandatory)]
+        [string]$ExpectedSha256,
+
+        [int]$TimeoutSeconds = 900,
+
+        [int]$PollSeconds = 15
+    )
+
+    $publishingPath = (
+        "/subscriptions/$SubscriptionId" +
+        "/resourceGroups/$ResourceGroupName" +
+        "/providers/Microsoft.Web/sites/$WebAppName" +
+        "/config/publishingcredentials/list" +
+        "?api-version=2023-12-01"
+    )
+
+    $publishingResponse = Invoke-AzRestMethod `
+        -Method POST `
+        -Path $publishingPath
+
+    if ($publishingResponse.StatusCode -notin @(200, 201)) {
+        throw "Unable to retrieve App Service publishing credentials. HTTP $($publishingResponse.StatusCode)."
+    }
+
+    $publishing = $publishingResponse.Content |
+        ConvertFrom-Json -Depth 20
+
+    $publishingUser = $publishing.properties.publishingUserName
+    $publishingPassword = $publishing.properties.publishingPassword
+
+    if (
+        [string]::IsNullOrWhiteSpace($publishingUser) -or
+        [string]::IsNullOrWhiteSpace($publishingPassword)
+    ) {
+        throw "App Service publishing credentials were empty."
+    }
+
+    $credentialBytes = [Text.Encoding]::ASCII.GetBytes(
+        "${publishingUser}:${publishingPassword}"
+    )
+
+    $basicToken = [Convert]::ToBase64String($credentialBytes)
+
+    $headers = @{
+        Authorization = "Basic $basicToken"
+    }
+
+    $readyUri = (
+        "https://${WebAppName}.scm.azurewebsites.net" +
+        "/api/vfs/site/.redcap-runtime-ready"
+    )
+
+    $expectedHash = $ExpectedSha256.ToLowerInvariant()
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+
+    Write-Host "Waiting for REDCap runtime readiness marker."
+
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $response = Invoke-WebRequest `
+                -Uri $readyUri `
+                -Headers $headers `
+                -Method GET `
+                -SkipHttpErrorCheck `
+                -TimeoutSec 30
+
+            if ($response.StatusCode -eq 200) {
+                $marker = @{}
+
+                foreach ($line in ($response.Content -split "`r?`n")) {
+                    if ($line -match '^(?<key>[^=]+)=(?<value>.*)$') {
+                        $marker[$Matches.key] = $Matches.value
+                    }
+                }
+
+                $markerHash = [string]$marker.sha256
+
+                if (
+                    $marker.version -eq $ExpectedVersion -and
+                    $markerHash.ToLowerInvariant() -eq $expectedHash
+                ) {
+                    Write-Host (
+                        "REDCap runtime ready: version={0}, completed={1}" -f
+                        $marker.version,
+                        $marker.completed
+                    )
+
+                    return
+                }
+
+                Write-Host "REDCap readiness marker does not match the expected artifact yet."
+            }
+        }
+        catch {
+            Write-Verbose (
+                "REDCap readiness check is not available yet: {0}" -f
+                $_.Exception.Message
+            )
+        }
+
+        Start-Sleep -Seconds $PollSeconds
+    }
+
+    throw "Timed out after $TimeoutSeconds seconds waiting for REDCap runtime readiness."
 }
 
 # Convert the .bicepparam file to JSON so it can be validated and safely adjusted for staged deployment.
@@ -271,6 +391,29 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "App Service source synchronization request accepted."
+
+$ExpectedRedcapVersion = Get-ParameterValue `
+    -ParameterFileContents $ParameterFileContents `
+    -Name 'redcapVersion'
+
+$ExpectedRedcapSha256 = Get-ParameterValue `
+    -ParameterFileContents $ParameterFileContents `
+    -Name 'redcapZipSha256'
+
+if ([string]::IsNullOrWhiteSpace($ExpectedRedcapVersion)) {
+    throw "Expected REDCap version is unavailable for runtime readiness validation."
+}
+
+if ([string]::IsNullOrWhiteSpace($ExpectedRedcapSha256)) {
+    throw "Expected REDCap artifact SHA-256 is unavailable for runtime readiness validation."
+}
+
+Wait-RedcapRuntimeReady `
+    -SubscriptionId $SubscriptionId `
+    -ResourceGroupName $WebAppResourceGroupName `
+    -WebAppName $WebAppName `
+    -ExpectedVersion $ExpectedRedcapVersion `
+    -ExpectedSha256 $ExpectedRedcapSha256
 
 Import-Module ./scripts/PowerShell/Set-RedcapAcsBootstrap.psm1 -Force
 $acsBootstrap = Set-RedcapAcsBootstrap `
