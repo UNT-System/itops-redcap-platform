@@ -63,7 +63,11 @@ mysql_command=(
 
 config_ready=false
 for attempt in $(seq 1 12); do
-    if "${mysql_command[@]}" --batch --skip-column-names --execute "SELECT 1 FROM \`${db_name}\`.redcap_config LIMIT 1;" >/dev/null 2>&1; then
+    if "${mysql_command[@]}" \
+        --batch \
+        --skip-column-names \
+        --execute "SELECT 1 FROM \`${db_name}\`.redcap_config LIMIT 1;" \
+        >/dev/null 2>&1; then
         config_ready=true
         break
     fi
