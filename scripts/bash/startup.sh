@@ -17,12 +17,30 @@ apt-get update -qq && apt-get install cron sendmail unzip -yqq
 database_php='/home/site/wwwroot/database.php'
 runtime_ready_marker='/home/site/.redcap-runtime-ready'
 
+runtime_marker_matches=false
+
+if [ -f "$runtime_ready_marker" ]; then
+    marker_version="$(sed -n 's/^version=//p' "$runtime_ready_marker")"
+    marker_sha256="$(sed -n 's/^sha256=//p' "$runtime_ready_marker")"
+
+    expected_version="${APPSETTING_zipVersion:-}"
+    expected_sha256="$(printf '%s' "${APPSETTING_redcapAppZipSha256:-}" | tr '[:upper:]' '[:lower:]')"
+    marker_sha256="$(printf '%s' "$marker_sha256" | tr '[:upper:]' '[:lower:]')"
+
+    if [ -n "$expected_version" ] &&
+       [ -n "$expected_sha256" ] &&
+       [ "$marker_version" = "$expected_version" ] &&
+       [ "$marker_sha256" = "$expected_sha256" ]; then
+        runtime_marker_matches=true
+    fi
+fi
+
 if [ ! -f "$database_php" ] ||
    ! grep -Fq "getenv('DBHostName')" "$database_php" ||
    ! grep -Fq "getenv('DBName')" "$database_php" ||
    ! grep -Fq "getenv('DBUserName')" "$database_php" ||
    ! grep -Fq "getenv('DBPassword')" "$database_php" ||
-   [ ! -f "$runtime_ready_marker" ]; then
+    [ "$runtime_marker_matches" != true ]; then
     echo "REDCap application content is absent or incomplete; installing in the App Service runtime container."
     bash /home/site/repository/scripts/bash/deploy.sh
 fi
