@@ -3,6 +3,8 @@
 ###############################################################################
 * text=auto
 
+# Linux shell scripts must remain LF in the working tree.
+*.sh text eol=lf
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

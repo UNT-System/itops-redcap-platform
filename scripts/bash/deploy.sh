@@ -152,16 +152,77 @@ if [ -n "$APPSETTING_redcapAppZip" ]; then
   echo "REDCap ZIP SHA-256 verification passed." >> "/home/site/log-$stamp.txt"
 fi
 
-echo "Unzipping redcap.zip" >> /home/site/log-$stamp.txt
+echo "Unzipping redcap.zip" >> "$deploy_log"
 
-rm -f /home/site/.redcap-runtime-ready
-rm -rf /home/site/wwwroot/*
-unzip -oq "$redcapZipPath" -d /tmp/wwwroot
+runtime_ready_marker='/home/site/.redcap-runtime-ready'
+staging_root='/tmp/wwwroot'
+staged_redcap_root="${staging_root}/redcap"
+target_version_directory="redcap_v${APPSETTING_zipVersion}"
 
-echo "Moving REDCap files to wwwroot" >> /home/site/log-$stamp.txt
+rm -f "$runtime_ready_marker"
+rm -rf "$staging_root"
+mkdir -p "$staging_root"
 
-mv -f /tmp/wwwroot/redcap/* /home/site/wwwroot/
-rm -rf /tmp/wwwroot
+unzip -oq "$redcapZipPath" -d "$staging_root"
+
+if [ ! -d "$staged_redcap_root" ]; then
+ echo "ERROR: REDCap artifact does not contain the expected redcap root directory." >> "$deploy_log"
+ exit 1
+fi
+
+if [ ! -d "${staged_redcap_root}/${target_version_directory}" ]; then
+ echo "ERROR: REDCap artifact does not contain expected version directory ${target_version_directory}." >> "$deploy_log"
+ exit 1
+fi
+
+mkdir -p /home/site/wwwroot
+
+existing_redcap_install=false
+
+existing_redcap_salt=''
+
+if [ -f /home/site/wwwroot/database.php ]; then
+ existing_redcap_salt="$(
+  sed -n "s/^[[:space:]]*\\\$salt[[:space:]]*=[[:space:]]*'\([^']*\)';.*/\1/p" \
+   /home/site/wwwroot/database.php |
+   head -n 1
+ )"
+fi
+
+if [ -f /home/site/wwwroot/database.php ] &&
+ [ -f /home/site/wwwroot/redcap_connect.php ] &&
+ find /home/site/wwwroot \
+     -maxdepth 1 \
+     -type d \
+     -name 'redcap_v*' \
+     -print -quit |
+     grep -q .; then
+ existing_redcap_install=true
+fi
+
+if [ "$existing_redcap_install" = true ]; then
+ echo "Existing REDCap installation detected; preserving installed version directories during release staging." >> "$deploy_log"
+
+ cp -a "${staged_redcap_root}/." /home/site/wwwroot/
+else
+ echo "No existing REDCap installation detected; performing clean runtime materialization." >> "$deploy_log"
+
+ find /home/site/wwwroot \
+     -mindepth 1 \
+     -maxdepth 1 \
+     -exec rm -rf -- {} +
+
+ cp -a "${staged_redcap_root}/." /home/site/wwwroot/
+fi
+
+if [ ! -d "/home/site/wwwroot/${target_version_directory}" ]; then
+ echo "ERROR: Target REDCap version directory was not materialized." >> "$deploy_log"
+ exit 1
+fi
+
+echo "REDCap release ${APPSETTING_zipVersion} materialized successfully." >> "$deploy_log"
+
+rm -rf "$staging_root"
 rm -f "$redcapZipPath"
 
 ####################################################################################
@@ -190,11 +251,24 @@ sed -i "s|password[[:space:]]*= '';|password = getenv('DBPassword');|" database.
 sed -i "s|db_ssl_ca[[:space:]]*= '';|db_ssl_ca = getenv('DBSslCa');|" database.php
 
 sed -i "s/db_ssl_verify_server_cert = false;/db_ssl_verify_server_cert = true;/" database.php
-salt_value="$(printf '%s' "$RANDOM-$(date +%s%N)" | sha256sum | head -c 32)"
+
+if [ "$existing_redcap_install" = true ]; then
+ if [ -z "$existing_redcap_salt" ]; then
+  echo "ERROR: Existing REDCap installation detected but its application salt could not be preserved." >> "$deploy_log"
+  exit 1
+ fi
+
+ salt_value="$existing_redcap_salt"
+ echo "Preserving existing REDCap application salt during release staging." >> "$deploy_log"
+else
+ salt_value="$(printf '%s' "$RANDOM-$(date +%s%N)" | sha256sum | head -c 32)"
+ echo "Generated REDCap application salt for clean installation." >> "$deploy_log"
+fi
 
 sed -i "s|\$salt = '';|\$salt = '$salt_value';|" database.php
 
 unset salt_value
+unset existing_redcap_salt
 
 if ! grep -Fq "getenv('DBHostName')" database.php ||
    ! grep -Fq "getenv('DBName')" database.php ||
@@ -253,8 +327,7 @@ runtime_ready_marker='/home/site/.redcap-runtime-ready'
 
 if [ -z "${APPSETTING_zipVersion:-}" ] ||
    [ -z "${APPSETTING_redcapAppZipSha256:-}" ]; then
-    echo "ERROR: Cannot mark REDCap runtime ready without version and SHA-256." |
-        tee -a "$deploy_log"
+    echo "ERROR: Cannot mark REDCap runtime ready without version and SHA-256." >> "$deploy_log"
     exit 1
 fi
 
