@@ -45,6 +45,37 @@ if [ ! -f "$database_php" ] ||
     bash /home/site/repository/scripts/bash/deploy.sh
 fi
 
+####################################################################################
+# Install the vendor-provided REDCap version redirect handler.
+####################################################################################
+
+redcap_redirect_source='/home/site/repository/Files/redcap/redcap_redirect.php'
+redcap_redirect_target='/home/site/wwwroot/redcap_redirect.php'
+redcap_redirect_sha256='d46e8144a0a115430aa1a71063dbc41a3eeced6b5faeaa7e49bd2010b64a7abb'
+
+if [ ! -f "$redcap_redirect_source" ]; then
+ echo "ERROR: REDCap version redirect handler is missing from the repository."
+ exit 1
+fi
+
+actual_redirect_sha256="$(
+ sha256sum "$redcap_redirect_source" | awk '{print $1}'
+)"
+
+if [ "$actual_redirect_sha256" != "$redcap_redirect_sha256" ]; then
+ echo "ERROR: REDCap version redirect handler SHA-256 verification failed."
+ exit 1
+fi
+
+if [ ! -f "$redcap_redirect_target" ] ||
+ [ "$(sha256sum "$redcap_redirect_target" | awk '{print $1}')" != "$redcap_redirect_sha256" ]; then
+ echo "Installing verified REDCap version redirect handler."
+ cp -f "$redcap_redirect_source" "$redcap_redirect_target"
+fi
+
+chmod 0644 "$redcap_redirect_target"
+
+unset actual_redirect_sha256
 
 ####################################################################################
 # Configure REDCap cronjob to run every minute
