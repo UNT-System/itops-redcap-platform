@@ -192,6 +192,10 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
           name: 'SCM_DO_BUILD_DURING_DEPLOYMENT'
           value: '1'
         }
+        {
+          name: 'SCM_POST_DEPLOYMENT_ACTIONS_PATH'
+          value: 'scripts/kudu'
+        }
         // EDOC configuration, used during deployment only
         {
           name: 'StorageKey'

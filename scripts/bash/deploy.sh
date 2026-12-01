@@ -314,15 +314,6 @@ cp /home/site/repository/Files/settings.ini /home/site/ini/redcap.ini
 echo "For better security, it is recommended that you enable the session.cookie_secure option in your web server's PHP.INI file" >> /home/site/log-$stamp.txt
 echo "session.cookie_secure = On" >> /home/site/ini/redcap.ini
 
-####################################################################################
-#
-# Copy postbuild.sh to PostDeploymentActions for execution after deployment
-#
-####################################################################################
-
-mkdir -p /home/site/deployments/tools/PostDeploymentActions
-cp /home/site/repository/scripts/bash/postbuild.sh /home/site/deployments/tools/PostDeploymentActions/postbuild.sh
-
 runtime_ready_marker='/home/site/.redcap-runtime-ready'
 
 if [ -z "${APPSETTING_zipVersion:-}" ] ||
