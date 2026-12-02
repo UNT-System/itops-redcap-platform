@@ -7,7 +7,7 @@ echo "Custom container startup"
 # Install required packages in container
 ####################################################################################
 
-apt-get update -qq && apt-get install cron sendmail unzip -yqq
+apt-get update -qq && apt-get install cron sendmail unzip default-mysql-client -yqq
 
 ####################################################################################
 # Install REDCap in the App Service runtime container when application content
