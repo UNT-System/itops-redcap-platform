@@ -47,7 +47,7 @@ mysql_command=(
     "-u${db_user}"
     "-h${db_host}"
     "-p${db_password}"
-    --ssl=true
+    --ssl-mode=VERIFY_CA
     --ssl-ca=/etc/ssl/certs/ca-certificates.crt
     --batch
     --skip-column-names
