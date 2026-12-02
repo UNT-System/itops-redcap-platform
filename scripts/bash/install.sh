@@ -77,7 +77,21 @@ for attempt in $(seq 1 12); do
 done
 
 if [ "$config_ready" != true ]; then
+    mysql_error="$(
+        "${mysql_command[@]}" \
+            --batch \
+            --skip-column-names \
+            --execute "SELECT 1 FROM \`${db_name}\`.redcap_config LIMIT 1;" \
+            2>&1 >/dev/null || true
+    )"
+
+    mysql_error="$(
+        printf '%s\n' "$mysql_error" |
+            sed -E 's/(-p|--password=)[^ ]+/\1[REDACTED]/g'
+    )"
+
     log "ERROR: REDCap configuration table is not available."
+    log "MySQL diagnostic: ${mysql_error:-no client error text returned}"
     exit 1
 fi
 
