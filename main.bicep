@@ -594,6 +594,8 @@ module artifactStorageModule './modules/artifacts/main.bicep' = {
     containerName: 'redcap-releases'
     readerPrincipalId: uamiModule.outputs.principalId
     publisherPrincipalId: identityObjectId
+    peSubnetId: privateEndpointSubnetId
+    privateDnsZoneId: storageAccountModule.outputs.privateDnsZoneId
     storageBlobDataReaderRoleId: rolesModule.outputs.roles['Storage Blob Data Reader']
     storageBlobDataContributorRoleId: rolesModule.outputs.roles['Storage Blob Data Contributor']
     tags: union(tags, {

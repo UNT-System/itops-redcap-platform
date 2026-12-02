@@ -14,6 +14,12 @@ param readerPrincipalId string
 @description('Principal ID permitted to publish approved REDCap release artifacts.')
 param publisherPrincipalId string
 
+@description('Resource ID of the subnet used for the artifact storage private endpoint.')
+param peSubnetId string
+
+@description('Resource ID of the existing Blob private DNS zone.')
+param privateDnsZoneId string
+
 @description('Storage Blob Data Reader role definition resource ID.')
 param storageBlobDataReaderRoleId string
 
@@ -65,6 +71,43 @@ resource releaseContainer 'Microsoft.Storage/storageAccounts/blobServices/contai
   name: containerName
   properties: {
     publicAccess: 'None'
+  }
+}
+
+resource privateEndpoint 'Microsoft.Network/privateEndpoints@2022-07-01' = {
+  name: 'pe-${storageAccountName}'
+  location: location
+  tags: tags
+  properties: {
+    subnet: {
+      id: peSubnetId
+    }
+    privateLinkServiceConnections: [
+      {
+        name: 'pe-${storageAccountName}'
+        properties: {
+          privateLinkServiceId: storageAccount.id
+          groupIds: [
+            'blob'
+          ]
+        }
+      }
+    ]
+  }
+}
+
+resource privateDnsZoneGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2022-07-01' = {
+  parent: privateEndpoint
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: [
+      {
+        name: 'pe-${storageAccountName}'
+        properties: {
+          privateDnsZoneId: privateDnsZoneId
+        }
+      }
+    ]
   }
 }
 

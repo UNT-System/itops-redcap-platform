@@ -65,3 +65,6 @@ output id string = storageAccount.outputs.id
 output name string = storageAccount.outputs.name
 output resourceGroupName string = resourceGroup.name
 output containerName string = storageAccount.outputs.containerName
+output privateDnsZoneId string = empty(existingPrivateDnsZonesResourceGroupId)
+  ? privateDns.outputs.privateDnsId
+  : '${existingPrivateDnsZonesResourceGroupId}/providers/Microsoft.Network/privateDnsZones/${privateDnsZoneName}'
