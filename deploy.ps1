@@ -24,7 +24,13 @@ Param(
     [string]$RedcapArtifactPath,
 
     [Parameter()]
-    [switch]$UseExistingRedcapArtifact
+    [switch]$UseExistingRedcapArtifact,
+
+    [Parameter()]
+    [switch]$ResumePostProvision,
+
+    [Parameter()]
+    [string]$ExistingDeploymentName
 )
 
 Set-StrictMode -Version Latest
@@ -384,8 +390,15 @@ if ($GenerateSqlPassword -and $Environment -ne 'test') {
     throw "-GenerateSqlPassword is permitted only for TEST deployments."
 }
 
-if (-not $SqlPassword -and -not $GenerateSqlPassword) {
-    throw "A MySQL administrator password is required. Supply -SqlPassword or, for a new TEST deployment only, specify -GenerateSqlPassword."
+if (
+    -not $ResumePostProvision -and
+    -not $SqlPassword -and
+    -not $GenerateSqlPassword
+) {
+    throw (
+        "A MySQL administrator password is required. Supply -SqlPassword or, " +
+        "for a new TEST deployment only, specify -GenerateSqlPassword."
+    )
 }
 
 if ($RedcapArtifactPath -and $UseExistingRedcapArtifact) {
@@ -393,8 +406,17 @@ if ($RedcapArtifactPath -and $UseExistingRedcapArtifact) {
 }
 
 $usesPrivateArtifactPath = [string]::IsNullOrWhiteSpace($ConfiguredArtifactUrl) -and -not [string]::IsNullOrWhiteSpace($ArtifactBlobPath)
-if ($usesPrivateArtifactPath -and -not $RedcapArtifactPath -and -not $UseExistingRedcapArtifact) {
-    throw "The parameter file selects a private REDCap artifact. Supply -RedcapArtifactPath to stage it, or -UseExistingRedcapArtifact after independently verifying that the approved blob already exists."
+if (
+    -not $ResumePostProvision -and
+    $usesPrivateArtifactPath -and
+    -not $RedcapArtifactPath -and
+    -not $UseExistingRedcapArtifact
+) {
+    throw (
+        "The parameter file selects a private REDCap artifact. Supply " +
+        "-RedcapArtifactPath to stage it, or -UseExistingRedcapArtifact " +
+        "after independently verifying that the approved blob already exists."
+    )
 }
 
 if ($RedcapArtifactPath) {
@@ -453,6 +475,137 @@ if ($AzureCliSubscriptionId -ne $SubscriptionId) {
         "--subscription '$SubscriptionId'"
     )
 }
+
+if ($ResumePostProvision) {
+    if ([string]::IsNullOrWhiteSpace($ExistingDeploymentName)) {
+        throw "-ExistingDeploymentName is required with -ResumePostProvision."
+    }
+
+    if ($SqlPassword -or $GenerateSqlPassword) {
+        throw (
+            "Do not supply -SqlPassword or -GenerateSqlPassword with " +
+            "-ResumePostProvision."
+        )
+    }
+
+    if ($RedcapArtifactPath -or $UseExistingRedcapArtifact) {
+        throw (
+            "Artifact staging options are not valid with " +
+            "-ResumePostProvision."
+        )
+    }
+
+    $DeploymentResult = Get-AzSubscriptionDeployment `
+        -Name $ExistingDeploymentName
+
+    if ($null -eq $DeploymentResult) {
+        throw "Deployment '$ExistingDeploymentName' was not found."
+    }
+
+    if ($DeploymentResult.ProvisioningState -ne 'Succeeded') {
+        throw (
+            "Deployment '$ExistingDeploymentName' is not resumable. " +
+            "ProvisioningState=$($DeploymentResult.ProvisioningState)."
+        )
+    }
+
+    $WebAppResourceGroupName = Get-DeploymentOutputValue `
+        -DeploymentResult $DeploymentResult `
+        -Name 'webAppResourceGroupName'
+
+    $WebAppName = Get-DeploymentOutputValue `
+        -DeploymentResult $DeploymentResult `
+        -Name 'webAppName'
+
+    $ExpectedRedcapVersion = Get-ParameterValue `
+        -ParameterFileContents $ParameterFileContents `
+        -Name 'redcapVersion'
+
+    $ExpectedRedcapSha256 = Get-ParameterValue `
+        -ParameterFileContents $ParameterFileContents `
+        -Name 'redcapZipSha256'
+
+    if ([string]::IsNullOrWhiteSpace($ExpectedRedcapVersion)) {
+        throw "Expected REDCap version is unavailable for runtime readiness validation."
+    }
+
+    if ([string]::IsNullOrWhiteSpace($ExpectedRedcapSha256)) {
+        throw "Expected REDCap artifact SHA-256 is unavailable for runtime readiness validation."
+    }
+
+    Write-Host (
+        "Resuming REDCap post-provision processing for deployment " +
+        "'$ExistingDeploymentName'."
+    )
+
+    Wait-RedcapRuntimeReady `
+        -SubscriptionId $SubscriptionId `
+        -ResourceGroupName $WebAppResourceGroupName `
+        -WebAppName $WebAppName `
+        -ExpectedVersion $ExpectedRedcapVersion `
+        -ExpectedSha256 $ExpectedRedcapSha256
+
+    Import-Module ./scripts/PowerShell/Set-RedcapAcsBootstrap.psm1 -Force
+
+    try {
+        $acsBootstrap = Set-RedcapAcsBootstrap `
+            -SubscriptionId $SubscriptionId `
+            -EmailResourceGroupName (
+                Get-DeploymentOutputValue `
+                    -DeploymentResult $DeploymentResult `
+                    -Name 'emailResourceGroupName'
+            ) `
+            -EmailServiceName (
+                Get-DeploymentOutputValue `
+                    -DeploymentResult $DeploymentResult `
+                    -Name 'emailServiceName'
+            ) `
+            -CommunicationServiceName (
+                Get-DeploymentOutputValue `
+                    -DeploymentResult $DeploymentResult `
+                    -Name 'communicationServiceName'
+            ) `
+            -SenderUsername (
+                Get-DeploymentOutputValue `
+                    -DeploymentResult $DeploymentResult `
+                    -Name 'senderUsername'
+            ) `
+            -WebAppResourceGroupName $WebAppResourceGroupName `
+            -WebAppName $WebAppName `
+            -RedcapContactName (
+                Get-DeploymentOutputValue `
+                    -DeploymentResult $DeploymentResult `
+                    -Name 'redcapContactName'
+            ) `
+            -RedcapContactEmail (
+                Get-DeploymentOutputValue `
+                    -DeploymentResult $DeploymentResult `
+                    -Name 'redcapContactEmail'
+            )
+    }
+    finally {
+        Remove-Module Set-RedcapAcsBootstrap -ErrorAction SilentlyContinue
+    }
+
+        Write-Host "REDCap post-provision resume succeeded."
+        Write-Host "ACS endpoint: $($acsBootstrap.ApiEndpoint)"
+        Write-Host "ACS From address: $($acsBootstrap.FromEmail)"
+        Write-Host (
+            "REDCap artifact URL: " +
+            (Get-DeploymentOutputValue `
+                -DeploymentResult $DeploymentResult `
+                -Name 'redcapArtifactBlobUrl')
+        )
+        Write-Host (
+            "Entra reconciliation host: " +
+            (Get-DeploymentOutputValue `
+                -DeploymentResult $DeploymentResult `
+                -Name 'webAppUrl')
+        )
+
+        return
+}
+
 
 if ($GenerateSqlPassword) {
     Import-Module ./scripts/PowerShell/Generate-Password.psm1 -Force
