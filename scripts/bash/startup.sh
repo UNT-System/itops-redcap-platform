@@ -183,12 +183,9 @@ echo "DBSslCa=$DBSslCa" >> /etc/environment
 
 sed -i "s|date.timezone=UTC|date.timezone=$WEBSITE_TIME_ZONE|" /usr/local/etc/php/conf.d/php.ini
 
-# The deploy.ps1 post-provision step retrieves ACS fromSenderDomain, updates App
-# Settings, and restarts the app. Re-running this idempotent configuration here
-# closes that sequencing loop without guessing a sender domain.
-if [ -f /home/site/repository/scripts/bash/install.sh ] && [ -f /home/site/wwwroot/database.php ]; then
-    bash /home/site/repository/scripts/bash/install.sh
-fi
+# Database initialization and environment-specific REDCap configuration occur
+# in runtime-entrypoint.sh after PHP-FPM is available. startup.sh performs only
+# prerequisite container and application-runtime preparation.
 
 service cron start
 (
