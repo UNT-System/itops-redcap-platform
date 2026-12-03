@@ -142,7 +142,7 @@ function Wait-RedcapRuntimeReady {
         [Parameter(Mandatory)]
         [string]$ExpectedSha256,
 
-        [int]$TimeoutSeconds = 900,
+        [int]$TimeoutSeconds = 1800,
 
         [int]$PollSeconds = 15
     )
@@ -194,6 +194,9 @@ function Wait-RedcapRuntimeReady {
     $expectedHash = $ExpectedSha256.ToLowerInvariant()
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 
+    $startedAt = Get-Date
+    $nextProgressSeconds = 60
+
     Write-Host "Waiting for REDCap runtime readiness marker."
 
     while ((Get-Date) -lt $deadline) {
@@ -238,11 +241,17 @@ function Wait-RedcapRuntimeReady {
                 $_.Exception.Message
             )
         }
+        $elapsedSeconds = [int]((Get-Date) - $startedAt).TotalSeconds
+
+        if ($elapsedSeconds -ge $nextProgressSeconds) {
+            Write-Host "Still waiting for REDCap runtime readiness marker: ${elapsedSeconds}/${TimeoutSeconds} seconds elapsed."
+            $nextProgressSeconds += 60
+        }
 
         Start-Sleep -Seconds $PollSeconds
     }
 
-    throw "Timed out after $TimeoutSeconds seconds waiting for REDCap runtime readiness."
+    throw "Timed out after $TimeoutSeconds seconds waiting for REDCap runtime readiness marker for '$WebAppName'. Inspect the App Service StartupLogs and /home/site/log-*.txt before retrying."
 }
 
 # Convert the .bicepparam file to JSON so it can be validated and safely adjusted for staged deployment.
