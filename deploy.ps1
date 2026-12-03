@@ -123,8 +123,60 @@ function Get-DeploymentOutputValue {
     }
 
     return [string]$output.Value
-
 }
+
+function Get-ScmAuthorizationHeaders {
+    param(
+        [Parameter(Mandatory)]
+        [string]$SubscriptionId,
+
+        [Parameter(Mandatory)]
+        [string]$ResourceGroupName,
+
+        [Parameter(Mandatory)]
+        [string]$WebAppName
+    )
+
+    $publishingPath = (
+        "/subscriptions/$SubscriptionId" +
+        "/resourceGroups/$ResourceGroupName" +
+        "/providers/Microsoft.Web/sites/$WebAppName" +
+        "/config/publishingcredentials/list" +
+        "?api-version=2023-12-01"
+    )
+
+    $publishingResponse = Invoke-AzRestMethod `
+        -Method POST `
+        -Path $publishingPath
+
+    if ($publishingResponse.StatusCode -notin @(200, 201)) {
+        throw (
+            "Unable to retrieve App Service publishing credentials for " +
+            "'$WebAppName'. HTTP $($publishingResponse.StatusCode)."
+        )
+    }
+
+    $publishing = $publishingResponse.Content | ConvertFrom-Json -Depth 20
+    $publishingUser = [string]$publishing.properties.publishingUserName
+    $publishingPassword = [string]$publishing.properties.publishingPassword
+
+    if (
+        [string]::IsNullOrWhiteSpace($publishingUser) -or
+        [string]::IsNullOrWhiteSpace($publishingPassword)
+    ) {
+        throw "App Service publishing credentials were empty for '$WebAppName'."
+    }
+
+    $credentialBytes = [Text.Encoding]::ASCII.GetBytes(
+        "${publishingUser}:${publishingPassword}"
+    )
+    $basicToken = [Convert]::ToBase64String($credentialBytes)
+
+    return @{
+        Authorization = "Basic $basicToken"
+    }
+}
+
 function Wait-RedcapRuntimeReady {
     param(
         [Parameter(Mandatory)]
@@ -147,44 +199,10 @@ function Wait-RedcapRuntimeReady {
         [int]$PollSeconds = 15
     )
 
-    $publishingPath = (
-        "/subscriptions/$SubscriptionId" +
-        "/resourceGroups/$ResourceGroupName" +
-        "/providers/Microsoft.Web/sites/$WebAppName" +
-        "/config/publishingcredentials/list" +
-        "?api-version=2023-12-01"
-    )
-
-    $publishingResponse = Invoke-AzRestMethod `
-        -Method POST `
-        -Path $publishingPath
-
-    if ($publishingResponse.StatusCode -notin @(200, 201)) {
-        throw "Unable to retrieve App Service publishing credentials. HTTP $($publishingResponse.StatusCode)."
-    }
-
-    $publishing = $publishingResponse.Content |
-        ConvertFrom-Json -Depth 20
-
-    $publishingUser = $publishing.properties.publishingUserName
-    $publishingPassword = $publishing.properties.publishingPassword
-
-    if (
-        [string]::IsNullOrWhiteSpace($publishingUser) -or
-        [string]::IsNullOrWhiteSpace($publishingPassword)
-    ) {
-        throw "App Service publishing credentials were empty."
-    }
-
-    $credentialBytes = [Text.Encoding]::ASCII.GetBytes(
-        "${publishingUser}:${publishingPassword}"
-    )
-
-    $basicToken = [Convert]::ToBase64String($credentialBytes)
-
-    $headers = @{
-        Authorization = "Basic $basicToken"
-    }
+    $headers = Get-ScmAuthorizationHeaders `
+        -SubscriptionId $SubscriptionId `
+        -ResourceGroupName $ResourceGroupName `
+        -WebAppName $WebAppName
 
     $readyUri = (
         "https://${WebAppName}.scm.azurewebsites.net" +
@@ -193,13 +211,16 @@ function Wait-RedcapRuntimeReady {
 
     $expectedHash = $ExpectedSha256.ToLowerInvariant()
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-
     $startedAt = Get-Date
     $nextProgressSeconds = 60
+    $credentialRefreshCount = 0
+    $maximumCredentialRefreshes = 3
 
     Write-Host "Waiting for REDCap runtime readiness marker."
 
     while ((Get-Date) -lt $deadline) {
+        $response = $null
+
         try {
             $response = Invoke-WebRequest `
                 -Uri $readyUri `
@@ -207,51 +228,128 @@ function Wait-RedcapRuntimeReady {
                 -Method GET `
                 -SkipHttpErrorCheck `
                 -TimeoutSec 30
-
-            if ($response.StatusCode -eq 200) {
-                $marker = @{}
-
-                foreach ($line in ($response.Content -split "`r?`n")) {
-                    if ($line -match '^(?<key>[^=]+)=(?<value>.*)$') {
-                        $marker[$Matches.key] = $Matches.value
-                    }
-                }
-
-                $markerHash = [string]$marker.sha256
-
-                if (
-                    $marker.version -eq $ExpectedVersion -and
-                    $markerHash.ToLowerInvariant() -eq $expectedHash
-                ) {
-                    Write-Host (
-                        "REDCap runtime ready: version={0}, completed={1}" -f
-                        $marker.version,
-                        $marker.completed
-                    )
-
-                    return
-                }
-
-                Write-Host "REDCap readiness marker does not match the expected artifact yet."
-            }
         }
         catch {
             Write-Verbose (
-                "REDCap readiness check is not available yet: {0}" -f
+                "REDCap readiness request is not available yet: {0}" -f
                 $_.Exception.Message
             )
         }
-        $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds
-        
+
+        if ($null -ne $response) {
+            switch ([int]$response.StatusCode) {
+                200 {
+                    $markerContent = if ($response.Content -is [byte[]]) {
+                        [Text.Encoding]::UTF8.GetString([byte[]]$response.Content)
+                    }
+                    else {
+                        [string]$response.Content
+                    }
+
+                    $marker = @{}
+                    foreach ($line in ($markerContent -split "\r?`n")) {
+                        if ($line -match '^(?<key>[^=]+)=(?<value>.*)$') {
+                            $marker[$Matches.key] = $Matches.value
+                        }
+                    }
+
+                    $markerVersion = [string]$marker.version
+                    $markerHash = [string]$marker.sha256
+
+                    if (
+                        $markerVersion -eq $ExpectedVersion -and
+                        -not [string]::IsNullOrWhiteSpace($markerHash) -and
+                        $markerHash.ToLowerInvariant() -eq $expectedHash
+                    ) {
+                        Write-Host (
+                            "REDCap runtime ready: version={0}, completed={1}" -f
+                            $markerVersion,
+                            $marker.completed
+                        )
+                        return
+                    }
+
+                    Write-Host (
+                        "REDCap readiness marker is present but does not " +
+                        "match the expected artifact yet."
+                    )
+                }
+
+                401 {
+                    $credentialRefreshCount++
+                    if ($credentialRefreshCount -gt $maximumCredentialRefreshes) {
+                        throw (
+                            "SCM rejected refreshed publishing credentials " +
+                            "$maximumCredentialRefreshes times while checking " +
+                            "REDCap runtime readiness for '$WebAppName'."
+                        )
+                    }
+
+                    Write-Host (
+                        "SCM publishing credentials were rejected. " +
+                        "Refreshing credentials ($credentialRefreshCount/" +
+                        "$maximumCredentialRefreshes)."
+                    )
+
+                    $headers = Get-ScmAuthorizationHeaders `
+                        -SubscriptionId $SubscriptionId `
+                        -ResourceGroupName $ResourceGroupName `
+                        -WebAppName $WebAppName
+                }
+
+                403 {
+                    $forbiddenIp = [string]$response.Headers['x-ms-forbidden-ip']
+                    throw (
+                        "SCM denied access while checking REDCap runtime " +
+                        "readiness for '$WebAppName'. HTTP 403. " +
+                        "Azure-observed source IP: '$forbiddenIp'."
+                    )
+                }
+
+                404 {
+                    Write-Verbose "REDCap runtime readiness marker does not exist yet."
+                }
+
+                default {
+                    if ($response.StatusCode -ge 400 -and $response.StatusCode -lt 500) {
+                        throw (
+                            "SCM returned HTTP $($response.StatusCode) while " +
+                            "checking REDCap runtime readiness for '$WebAppName'."
+                        )
+                    }
+
+                    if ($response.StatusCode -ge 500) {
+                        Write-Verbose (
+                            "SCM returned transient HTTP {0} while checking " +
+                            "REDCap runtime readiness." -f
+                            $response.StatusCode
+                        )
+                    }
+                }
+            }
+        }
+
+        $elapsedSeconds = [Math]::Round(
+            ((Get-Date) - $startedAt).TotalSeconds,
+            1
+        )
+
         if ($elapsedSeconds -ge $nextProgressSeconds) {
-            Write-Host "Still waiting for REDCap runtime readiness marker: ${elapsedSeconds}/${TimeoutSeconds} seconds elapsed."
+            Write-Host (
+                "Still waiting for REDCap runtime readiness marker: " +
+                "${elapsedSeconds}/${TimeoutSeconds} seconds elapsed."
+            )
             $nextProgressSeconds += 60
         }
 
         Start-Sleep -Seconds $PollSeconds
     }
 
-    throw "Timed out after $TimeoutSeconds seconds waiting for REDCap runtime readiness marker for '$WebAppName'. Inspect the App Service StartupLogs and /home/site/log-*.txt before retrying."
+    throw (
+        "Timed out after $TimeoutSeconds seconds waiting for REDCap runtime " +
+        "readiness marker for '$WebAppName'. Inspect the App Service " +
+        "StartupLogs and /home/site/log-*.txt before retrying."
+    )
 }
 
 # Convert the .bicepparam file to JSON so it can be validated and safely adjusted for staged deployment.
@@ -265,7 +363,7 @@ if ($LASTEXITCODE -ne 0) {
 $ParameterFileContents = Get-Content -LiteralPath $CompiledParameterFile -Raw | ConvertFrom-Json -Depth 100
 
 if ([string]::IsNullOrWhiteSpace($Location)) {
-    $Location = [string](Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'location')
+    $Location = Get-ParameterValue -ParameterFileContents $ParameterFileContents -Name 'location'
 }
 
 if ([string]::IsNullOrWhiteSpace($Location)) {
@@ -329,6 +427,31 @@ if ([string]::IsNullOrWhiteSpace($SubscriptionId)) {
 elseif ($SubscriptionId -ne $AzContext.Subscription.Id) {
     Write-Verbose "Current subscription: '$($AzContext.Subscription.Id)'. Switching subscription."
     Select-AzSubscription -SubscriptionId $SubscriptionId -ErrorAction Stop | Out-Null
+}
+
+$AzContext = Get-AzContext
+if ($AzContext.Subscription.Id -ne $SubscriptionId) {
+    throw (
+        "Az PowerShell is using subscription '$($AzContext.Subscription.Id)', " +
+        "but deployment requires '$SubscriptionId'."
+    )
+}
+
+$AzureCliSubscriptionId = (az account show --query id --output tsv).Trim()
+if ($LASTEXITCODE -ne 0) {
+    throw "Unable to determine the active Azure CLI subscription."
+}
+
+if ([string]::IsNullOrWhiteSpace($AzureCliSubscriptionId)) {
+    throw "Azure CLI returned an empty subscription ID."
+}
+
+if ($AzureCliSubscriptionId -ne $SubscriptionId) {
+    throw (
+        "Azure CLI is using subscription '$AzureCliSubscriptionId', but " +
+        "deployment requires '$SubscriptionId'. Run: az account set " +
+        "--subscription '$SubscriptionId'"
+    )
 }
 
 if ($GenerateSqlPassword) {
