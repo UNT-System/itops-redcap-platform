@@ -241,8 +241,8 @@ function Wait-RedcapRuntimeReady {
                 $_.Exception.Message
             )
         }
-        $elapsedSeconds = [int]((Get-Date) - $startedAt).TotalSeconds
-
+        $elapsedSeconds = ((Get-Date) - $startedAt).TotalSeconds
+        
         if ($elapsedSeconds -ge $nextProgressSeconds) {
             Write-Host "Still waiting for REDCap runtime readiness marker: ${elapsedSeconds}/${TimeoutSeconds} seconds elapsed."
             $nextProgressSeconds += 60
