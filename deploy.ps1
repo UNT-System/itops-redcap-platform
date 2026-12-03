@@ -406,6 +406,7 @@ if ($RedcapArtifactPath -and $UseExistingRedcapArtifact) {
 }
 
 $usesPrivateArtifactPath = [string]::IsNullOrWhiteSpace($ConfiguredArtifactUrl) -and -not [string]::IsNullOrWhiteSpace($ArtifactBlobPath)
+
 if (
     -not $ResumePostProvision -and
     $usesPrivateArtifactPath -and
