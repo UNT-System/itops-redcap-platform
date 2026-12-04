@@ -39,4 +39,18 @@ bash "$install_script"
 
 echo 'REDCap runtime bootstrap and environment configuration completed.'
 
+environment_ready_marker='/home/site/.redcap-environment-ready'
+
+{
+    printf 'version=%s\n' "${APPSETTING_zipVersion}"
+    printf 'sha256=%s\n' "${APPSETTING_redcapAppZipSha256}"
+    printf 'completed=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+} > "${environment_ready_marker}.tmp"
+
+mv -f \
+    "${environment_ready_marker}.tmp" \
+    "$environment_ready_marker"
+
+echo 'REDCap environment readiness marker created.'
+
 wait "$php_pid"

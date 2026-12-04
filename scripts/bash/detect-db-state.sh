@@ -107,8 +107,23 @@ redcap_config_count="$(
 )"
 
 if [ "$redcap_config_count" = "1" ]; then
-    printf '%s\n' "REDCAP"
-    exit 0
+    redcap_version="$(
+        "${mysql_command[@]}" \
+            --database="$db_name" \
+            --execute "
+                SELECT value
+                FROM redcap_config
+                WHERE field_name = 'redcap_version'
+                LIMIT 1;
+            "
+    )"
+
+    if [ -n "$redcap_version" ]; then
+        printf '%s\n' "REDCAP"
+        exit 0
+    fi
+
+    log "REDCap configuration table exists, but redcap_version is not populated."
 fi
 
 # Never treat an unknown nonempty database as safe for automatic

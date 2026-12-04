@@ -212,7 +212,8 @@ function Wait-RedcapRuntimeReady {
 
     $readyUri = (
         "https://${WebAppName}.scm.azurewebsites.net" +
-        "/api/vfs/site/.redcap-runtime-ready"
+        "/api/vfs/site/.redcap-environment-ready"
+        
     )
 
     $expectedHash = $ExpectedSha256.ToLowerInvariant()
