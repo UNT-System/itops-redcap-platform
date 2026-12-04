@@ -19,13 +19,13 @@ param vnetAddressSpace = '10.240.20.0/24'
 param appServicePublicNetworkAccessEnabled = true
 
 param appServiceAllowedPublicIpCidrs = [
-  '129.120.67.2/32'
+  '129.120.67.216/32'
 ]
 
 // Temporary commissioning restriction. Replace with the authoritative
 // administrative VPN egress CIDRs before DEMO customer onboarding.
 param appServiceAllowedScmIpCidrs = [
-  '129.120.67.2/32'
+  '129.120.67.216/32'
 ]
 
 // TEST v2 uses the approved private release artifact. redcapZipUrl remains empty;
