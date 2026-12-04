@@ -18,12 +18,15 @@ param vnetAddressSpace = '10.240.20.0/24'
 // public egress CIDRs. Do not add personal/public commissioning addresses.
 param appServicePublicNetworkAccessEnabled = true
 
-param appServiceAllowedPublicIpCidrs = []
+param appServiceAllowedPublicIpCidrs = [
+  '129.120.67.2/32'
+]
 
-// SCM/Kudu access is restricted to the authoritative administrative VPN
-// egress CIDRs. Use the application VPN ranges only if no narrower
-// administrative egress range exists.
-param appServiceAllowedScmIpCidrs = []
+// Temporary commissioning restriction. Replace with the authoritative
+// administrative VPN egress CIDRs before DEMO customer onboarding.
+param appServiceAllowedScmIpCidrs = [
+  '129.120.67.2/32'
+]
 
 // TEST v2 uses the approved private release artifact. redcapZipUrl remains empty;
 // the template derives its URL from the artifact storage account and blob path.
