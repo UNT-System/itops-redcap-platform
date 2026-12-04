@@ -386,8 +386,8 @@ if ($SqlPassword -and $GenerateSqlPassword) {
     throw "Specify either -SqlPassword or -GenerateSqlPassword, not both."
 }
 
-if ($GenerateSqlPassword -and $Environment -ne 'test') {
-    throw "-GenerateSqlPassword is permitted only for TEST deployments."
+if ($GenerateSqlPassword -and $Environment -notin @('test', 'demo')) {
+    throw "-GenerateSqlPassword is permitted only for TEST and DEMO deployments."
 }
 
 if (
@@ -397,7 +397,7 @@ if (
 ) {
     throw (
         "A MySQL administrator password is required. Supply -SqlPassword or, " +
-        "for a new TEST deployment only, specify -GenerateSqlPassword."
+        "for a new TEST or DEMO deployment, specify -GenerateSqlPassword."
     )
 }
 
