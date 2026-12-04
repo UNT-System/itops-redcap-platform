@@ -470,7 +470,7 @@ customTags: {
  existingPrivateDnsZonesResourceGroupId: existingPrivateDnsZonesResourceGroupId
  sqlAdminUser: sqlAdmin
  sqlAdminPasword: sqlPassword
- mysqlVersion: '8.0.21'
+ mysqlVersion: '8.4'
 
  // TODO: Consider using workloadname + 'db'
 

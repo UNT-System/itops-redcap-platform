@@ -19,6 +19,7 @@ param deploymentScriptName string
 @description('MySQL version')
 @allowed([
   '8.0.21'
+  '8.4'
 ])
 param mysqlVersion string = '8.0.21'
 
