@@ -1,3 +1,3 @@
 ﻿[config]
-command = bash -n scripts/bash/deploy.sh && bash -n scripts/bash/startup.sh && bash -n scripts/bash/install.sh && bash -n scripts/bash/detect-db-state.sh && bash -n scripts/kudu/postbuild.sh
+command = bash -n scripts/bash/deploy.sh && bash -n scripts/bash/startup.sh && bash -n scripts/bash/bootstrap-db.sh && bash -n scripts/bash/runtime-entrypoint.sh && bash -n scripts/bash/install.sh && bash -n scripts/bash/detect-db-state.sh && bash -n scripts/kudu/postbuild.sh
 SCM_COMMAND_IDLE_TIMEOUT=1200
