@@ -200,7 +200,7 @@ function Wait-RedcapRuntimeReady {
         [Parameter(Mandatory)]
         [string]$ExpectedSha256,
 
-        [int]$TimeoutSeconds = 1800,
+        [int]$TimeoutSeconds = 3600,
 
         [int]$PollSeconds = 15
     )
