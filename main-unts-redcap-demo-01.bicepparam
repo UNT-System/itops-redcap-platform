@@ -24,8 +24,11 @@ param appServiceAllowedPublicIpCidrs = [
 
 // Temporary commissioning restriction. Replace with the authoritative
 // administrative VPN egress CIDRs before DEMO customer onboarding.
+
 param appServiceAllowedScmIpCidrs = [
+  '129.120.67.2/32'
   '129.120.67.216/32'
+  '172.58.183.236/32'
 ]
 
 // TEST v2 uses the approved private release artifact. redcapZipUrl remains empty;
