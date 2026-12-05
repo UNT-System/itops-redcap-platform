@@ -344,3 +344,5 @@ ASALocalRun/
 # Track UNT environment configuration files.
 # These files MUST NOT contain passwords, SAS tokens, or other secrets.
 !/main-unts-redcap-*.bicepparam
+# Diagnostic App Service log bundles
+*-logs.zip
